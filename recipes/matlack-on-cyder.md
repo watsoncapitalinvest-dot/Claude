@@ -18,6 +18,16 @@ pp. 268–273 — “Observations on making and fining Cyder, and on Peach Trees
 
 Both papers open with the same reluctance. Cider making depends on fermentation, which he calls a subject less understood than any other to which philosophy or chymistry have attended. Pennsylvania's climate is too variable for directions to hold. And he expected the blame when other men followed his practice and failed. What talked him into it was age: to reason against fixed prejudices, he writes, is folly that ought not to be expected beyond the age of 70 — and then he does it anyway. By 1807 he had been trying apples for cider more than forty-eight years.
 
+## The same hand wrote Washington's commission
+
+Before he was a cider man he was a clerk, and the papers of the Revolution carry his writing. When the Continental Congress made George Washington General and Commander in Chief in June 1775, it was Matlack who wrote the commission out fair. The editors of Washington's papers say so in their note on the signed original, now in the Library of Congress:
+
+> "The text of the commission in DLC:GW is in the writing of Timothy Matlack, clerk to the secretary of Congress, Charles Thomson. It is signed by Hancock and Thomson."
+
+Congress approved the text on 17 June and ordered it "fairly transcribed, to be signed by the president, and attested by the secretary." Matlack dated his copy the 17th; when John Hancock signed it two days later, he appears to have written "19" over Matlack's "17." The words were drafted by a committee of Richard Henry Lee, Edward Rutledge and John Adams; the hand is Matlack's. A year later he engrossed the Declaration of Independence.
+
+Source: "Commission from the Continental Congress, 19 June 1775," *The Papers of George Washington*, Revolutionary War Series, vol. 1, ed. Philander D. Chase (Charlottesville: University Press of Virginia, 1985), source note. Online at Founders Online: https://founders.archives.gov/documents/Washington/03-01-02-0004
+
 ## How to use this document
 
 Part One is the method, pulled out of both papers and put in working order. Read this if you want to know what he actually did.

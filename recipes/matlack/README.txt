@@ -96,3 +96,26 @@ Two things are NOT his and are labelled as such wherever they appear:
 
 The peach-tree section of the 1808 paper (pp. 273-279) is summarised
 rather than transcribed.
+
+THE SAME HAND WROTE WASHINGTON'S COMMISSION
+-------------------------------------------
+
+Matlack wrote out George Washington's commission as General and
+Commander in Chief, June 1775. The editors of Washington's papers, in
+their note on the signed original (Library of Congress):
+
+  "The text of the commission in DLC:GW is in the writing of Timothy
+  Matlack, clerk to the secretary of Congress, Charles Thomson. It is
+  signed by Hancock and Thomson."
+
+He dated it 17 June, the day Congress approved it; Hancock appears to
+have written "19" over the "17" when he signed. The wording was drafted
+by Richard Henry Lee, Edward Rutledge and John Adams; the hand is
+Matlack's.
+
+  The Papers of George Washington, Revolutionary War Series, vol. 1,
+  "Commission from the Continental Congress, 19 June 1775," source note.
+  https://founders.archives.gov/documents/Washington/03-01-02-0004
+
+This is in the markdown transcription (matlack-on-cyder.md). The card,
+the .docx and the PDF have not been rebuilt to include it.
