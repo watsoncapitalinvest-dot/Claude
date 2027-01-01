@@ -82,3 +82,46 @@ export function walkToDoor(g, doorKey, noise = null, limit = 6000) {
     tick(g, { mx: Math.abs(dx) >= 2 ? Math.sign(dx) : 0, my: Math.abs(dy) >= 2 ? Math.sign(dy) : 0, b });
   }
 }
+
+// --- stage helpers ---
+import { makeEnemy } from '../src/entities/enemy.js';
+
+export async function inStage(id, seed = 1) {
+  const g = await newGame(seed);
+  press(g, 'start');
+  for (const s of g.order) { if (s === id) break; g.markCleared(s); }
+  g.enterStage(id, Object.values(g.data.map.doors).length ? Object.keys(g.data.map.doors).find(k => g.data.map.doors[k].stage === id) : null);
+  return g;
+}
+// Put a live enemy on the floor relative to the player, already past its walk-on.
+export function spawn(st, type, dx, dy = 0) {
+  const e = makeEnemy(st, type, st.p.x + dx, st.p.y + dy);
+  e.state = 'approach'; e.cool = 1e9; // passive unless a test hands it the go-ahead
+  st.enemies.push(e);
+  return e;
+}
+export function tap(g, btn, ticksAfter = 0) { tick(g, { mx: 0, my: 0, b: { [btn]: true } }); for (let i = 0; i < ticksAfter; i++) tick(g, NONE); }
+export function untilIdle(g, limit = 600) { const st = g.scene; let n = 0; while (st.p.state !== 'idle' || st.hitstop > 0) { tick(g, NONE); assert(n++ < limit, 'player never returned to idle from ' + st.p.state); } }
+
+// A plain fighting bot: line up, jab, throw what it is holding, step out of a tell.
+export function botInput(st, k) {
+  const p = st.p, b = {};
+  let mx = 0, my = 0, best = null, bd = 1e9;
+  for (const e of st.enemies) {
+    if (['dead', 'held', 'thrown', 'enter'].includes(e.state)) continue;
+    const d = Math.abs(e.x - p.x) + Math.abs(e.y - p.y) * 2;
+    if (d < bd) { bd = d; best = e; }
+  }
+  if (p.carry) { if (best) { mx = Math.sign(best.x - p.x); if (Math.abs(best.y - p.y) < 10 && k % 6 === 0) b.grab = true; else my = Math.sign(best.y - p.y); } else if (k % 6 === 0) b.grab = true; return { mx, my, b }; }
+  if (!best) return { mx: 1, my: 0, b };
+  const dx = best.x - p.x, dy = best.y - p.y;
+  const danger = ['windup', 'strike', 'chargeWind', 'charge'].includes(best.state);
+  if (danger && Math.abs(dy) < 16) { my = (p.y > (st.floor.top + st.floor.bottom) / 2 ? -1 : 1); if (best.state.startsWith('charge')) return { mx: 0, my, b }; return { mx: -Math.sign(dx), my, b }; }
+  if (danger) return { mx: 0, my: 0, b };
+  if (Math.abs(dy) > 4) my = Math.sign(dy);
+  if (Math.abs(dx) > 18) mx = Math.sign(dx);
+  else if (Math.abs(dx) < 8) mx = -Math.sign(dx) || 1;
+  else if (Math.sign(dx) !== p.facing) mx = Math.sign(dx);
+  if (Math.abs(dx) <= 20 && Math.abs(dy) <= 8 && Math.sign(dx) === p.facing) { if (best.state === 'winded' && k % 8 === 0) b.heavy = true; else if (k % 4 === 0) b.light = true; }
+  return { mx, my, b };
+}
