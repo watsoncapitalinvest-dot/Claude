@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="robots" content="noindex, nofollow">
+<title>Little China — vertical slice</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #07080d; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; }
+  #wrap { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
+  canvas { image-rendering: pixelated; image-rendering: crisp-edges; background: #0d0f1a; }
+  #err { position: fixed; left: 8px; top: 8px; color: #e0389a; font: 12px monospace; white-space: pre-wrap; }
+  #touch { display: none; position: fixed; inset: 0; pointer-events: none; font: bold 12px sans-serif; color: #fffdfb; }
+  #touch.on { display: block; }
+  #touch > * { pointer-events: auto; position: absolute; touch-action: none; }
+  #stick { left: 16px; bottom: 16px; width: 120px; height: 120px; border-radius: 50%; background: rgba(255,255,255,.10); border: 2px solid rgba(255,255,255,.25); }
+  #stick i { position: absolute; left: 30%; top: 30%; width: 40%; height: 40%; border-radius: 50%; background: rgba(255,255,255,.35); }
+  .tb { width: 54px; height: 54px; border-radius: 50%; background: rgba(255,255,255,.12); border: 2px solid rgba(255,255,255,.3); display: flex; align-items: center; justify-content: center; }
+  .tb.down { background: rgba(216,180,90,.55); }
+  .tb.sm { width: 46px; height: 30px; border-radius: 15px; font-size: 10px; }
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="c" width="384" height="216"></canvas></div>
+<div id="touch">
+  <div id="stick" data-stick><i></i></div>
+  <div class="tb" data-btn="light" style="right:82px;bottom:20px">LIGHT</div>
+  <div class="tb" data-btn="heavy" style="right:18px;bottom:62px">HEAVY</div>
+  <div class="tb" data-btn="jump" style="right:82px;bottom:86px">JUMP</div>
+  <div class="tb" data-btn="grab" style="right:146px;bottom:62px">GRAB</div>
+  <div class="tb sm" data-btn="talk" style="right:146px;bottom:132px">TALK</div>
+  <div class="tb sm" data-btn="swap" style="right:18px;bottom:132px">SWAP</div>
+  <div class="tb sm" data-btn="start" style="right:18px;top:12px">START</div>
+</div>
+<div id="err"></div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
