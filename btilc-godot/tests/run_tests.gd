@@ -386,7 +386,28 @@ func test_real_scenes():
 	root.add_child(main)
 	await physics_frame
 	await physics_frame
-	check(game.screen != null and game.screen.get_script().resource_path.ends_with("upper_world.gd"), "the game did not open on the upper world")
+	check(game.screen != null and game.screen.get_script().resource_path.ends_with("menu.gd"), "the game did not open on the menu")
+	var menu = game.screen
+	check(menu.ids == ["new_game", "load_game", "options", "quit"], "main menu choices are %s" % [menu.ids])
+	for id in menu.ids:
+		var r: Array = menu.layout["items"][id]["rect_xywh"]
+		check(menu.sprites[id].position == Vector2(r[0], r[1]) * 0.5 and menu.sprites[id].texture.get_size() * menu.sprites[id].scale == Vector2(r[2], r[3]) * 0.5, "%s is not drawn on its layout rectangle" % id)
+	check(menu.sprites["new_game"].texture.resource_path.ends_with("new_game_focused.png"), "the first choice is not focused")
+	menu.move(1)
+	menu.activate()  # Load Game: nothing to load, stays put
+	check(game.screen == menu and menu.page == "main", "Load Game left the menu")
+	menu.move(-1)
+	menu.activate()
+	check(menu.page == "new_game" and menu.ids == ["easy", "med", "hard", "call_the_president"] and menu.sprites.has("difficulty"), "New Game did not open the difficulty screen")
+	menu.back()
+	check(menu.page == "main", "Back did not return to the main menu")
+	menu.activate()
+	menu.move(2)
+	menu.activate()
+	await physics_frame
+	await physics_frame
+	check(game.difficulty == "hard", "picked Hard, got %s" % game.difficulty)
+	check(game.screen.get_script().resource_path.ends_with("upper_world.gd"), "choosing a difficulty did not start the game")
 	game.world.place_at_entrance("U08")
 	game.world.hold_entrance = ""
 	game.fake_input = {"x": 0.0, "y": -1.0}
@@ -406,4 +427,4 @@ func test_real_scenes():
 		await physics_frame
 	check(game.screen.get_script().resource_path.ends_with("upper_world.gd"), "fell back through the door after leaving")
 	main.queue_free()
-	return "boot → map → White Tiger → map, in the live scene tree"
+	return "boot → menu → difficulty → map → White Tiger → map, in the live scene tree"

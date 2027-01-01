@@ -9,6 +9,11 @@ func _initialize() -> void:
 	var main: Node = load("res://main.tscn").instantiate()
 	root.add_child(main)
 	game.fake_input = {"x": 0.0, "y": 0.0}
+	await _shot(out + "/0-menu.png", 10)
+	game.screen.activate()
+	game.screen.move(3)
+	await _shot(out + "/0-difficulty.png", 10)
+	game.screen.activate()
 	await _shot(out + "/1-start.png", 30)
 	game.world.place_at_entrance("U07")
 	game.fake_input = {"x": 1.0, "y": 0.0}

@@ -6,6 +6,8 @@ var world: WorldLogic = null
 var screen: Node = null
 ## Tests put a Dictionary here to drive the game without a keyboard.
 var fake_input = null
+## "easy", "med", "hard" or "call_the_president". Chosen on the menu; nothing reads it yet.
+var difficulty := "med"
 
 var _prev_action := false
 var _prev_jump := false
@@ -23,7 +25,8 @@ func _setup_input() -> void:
 		"ui_left": [KEY_A], "ui_right": [KEY_D], "ui_up": [KEY_W], "ui_down": [KEY_S],
 		"action": [KEY_Z, KEY_J, KEY_ENTER], "jump": [KEY_SPACE, KEY_K], "alt": [KEY_X, KEY_L],
 	}
-	var pads := {"action": JOY_BUTTON_X, "jump": JOY_BUTTON_A, "alt": JOY_BUTTON_B}
+	keys["menu"] = [KEY_ESCAPE]
+	var pads := {"action": JOY_BUTTON_X, "jump": JOY_BUTTON_A, "alt": JOY_BUTTON_B, "menu": JOY_BUTTON_START}
 	for a in keys:
 		if not InputMap.has_action(a):
 			InputMap.add_action(a)
@@ -62,6 +65,23 @@ func _swap(script_path: String) -> Node:
 	screen = Node2D.new()
 	screen.set_script(load(script_path))
 	return screen
+
+
+func show_menu() -> void:
+	var s := _swap("res://scripts/menu.gd")
+	main.add_child(s)
+
+
+func new_game(level: String) -> void:
+	difficulty = level
+	world.reset()
+	show_world()
+
+
+func _unhandled_input(ev: InputEvent) -> void:
+	# Escape (or Start on a pad) in the game goes back to the menu.
+	if ev.is_action_pressed("menu") and screen != null and not screen.get_script().resource_path.ends_with("menu.gd"):
+		show_menu()
 
 
 func show_world() -> void:

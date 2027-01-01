@@ -29,10 +29,16 @@ Each of these is mine, not the handoff's. Say the word and any of them changes.
 - A turn started a little early or late still takes: the truck is slid up to 20 units along the road, and carried into the new street, to find the lane.
 - The truck never runs Jack's doors, and Jack cannot be run over by anything, because there is nothing else on the map.
 
+## The menu
+- Your menu pack, laid out from its `layout.json`. Mouse, keyboard, pad and touch all work it.
+- New Game → difficulty → starts on the map. **The difficulty is stored and changes nothing yet**, because there is nothing on the map to be difficult.
+- Load Game and Options are there and say "No saved game yet" / "Nothing to set yet". There is nothing behind either.
+- Escape in the game goes back to the menu; New Game starts over from the market.
+
 ## Not built, and why
 - **No enemies, roadblocks or pickups on the map.** No art or design for them was supplied.
 - **Behind every door is the same stand-in room**: flat floor, Jack's side sheet (idle, run, jump, duck, punch, kick), walk left to leave. It shows the door's id, event and scene numbers from `locations.json`. The real interiors are the next piece of work.
-- No sound, no saving, no title screen.
+- No sound, no saving.
 
 ## Technical
 - Godot 4.4, GDScript, Compatibility renderer, 960 × 540 stretched to fit.

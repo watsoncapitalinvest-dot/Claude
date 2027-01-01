@@ -3,4 +3,4 @@ extends Node
 
 func _ready() -> void:
 	Game.main = self
-	Game.show_world()
+	Game.show_menu()

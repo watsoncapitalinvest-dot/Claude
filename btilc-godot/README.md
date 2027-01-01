@@ -2,7 +2,13 @@
 
 The overhead map, playable: walk Jack round Chinatown, get in the truck, drive it, go in a door, come back out.
 
-## Run it
+## Play it
+
+No Godot needed: download `dist/BigTrouble-windows.zip` (Windows) or `dist/BigTrouble-mac.zip` (Mac), unzip, double-click. Windows may say "unknown publisher" — More info → Run anyway. On a Mac, right-click the app → Open the first time.
+
+Rebuild them with `godot --headless --path . --export-release Windows out.exe` (needs Godot's export templates).
+
+## Run it from source
 
 Open this folder in Godot 4.4 or later (Import → pick `project.godot`) and press F5.
 
@@ -10,6 +16,7 @@ Open this folder in Godot 4.4 or later (Import → pick `project.godot`) and pre
 |---|---|---|
 | move | arrows or WASD | d-pad / stick |
 | get out of the truck · punch | Z, J or Enter | X |
+| back to the menu | Esc | Start |
 | jump (indoors) | Space or K | A |
 | kick (indoors) | X or L | B |
 
