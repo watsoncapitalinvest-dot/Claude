@@ -20,7 +20,7 @@ func _initialize() -> void:
 	await _shot(out + "/2-black-pool.png", 20)
 	game.world.mode = "truck"
 	game.world.truck = Vector2(1200, 620)
-	game.world.truck_dir = 1
+	game.world.truck_dir = 1 if game.world.truck_ok(game.world.truck, 1) else 2
 	await _shot(out + "/3-truck.png", 30)
 	game.world.place_at_entrance("U08")
 	game.world.hold_entrance = ""

@@ -6,7 +6,9 @@ extends RefCounted
 ## Where Jack may walk and where the truck may drive come from masks/upper.png
 ## (R = on foot, G = truck), which tools/build_upperworld.py derives from the map artwork.
 
-const DIRS: Array[Vector2] = [Vector2(0, -1), Vector2(1, 0), Vector2(0, 1), Vector2(-1, 0)]  # up, right, down, left
+## The truck's eight headings, clockwise from north, as vehicle/atlas.json orders them.
+const DIRS: Array[Vector2] = [Vector2(0, -1), Vector2(0.7071, -0.7071), Vector2(1, 0), Vector2(0.7071, 0.7071),
+	Vector2(0, 1), Vector2(-0.7071, 0.7071), Vector2(-1, 0), Vector2(-0.7071, -0.7071)]
 const ENTER_RADIUS := 10.0
 
 var w := 0
@@ -91,21 +93,31 @@ func foot_ok(p: Vector2) -> bool:
 		and _bit(walk, p.x - a.x, p.y + a.y) and _bit(walk, p.x + a.x, p.y + a.y)
 
 
-## The truck's whole body is on the road here, facing d.
+## The truck's whole body is on the road here, facing d. The body is a box turned to its heading.
 func truck_ok(p: Vector2, d: int) -> bool:
-	var hx := _thw if d % 2 == 0 else _thl
-	var hy := _thl if d % 2 == 0 else _thw
+	var fwd := DIRS[d]
+	var side := Vector2(-fwd.y, fwd.x)
 	for i in 5:
-		var fx := -hx + hx * 0.5 * i
+		var a: Vector2 = side * (-_thw + _thw * 0.5 * i)
 		for k in 9:
-			if not _bit(drive, p.x + fx, p.y - hy + hy * 0.25 * k):
+			var q: Vector2 = p + a + fwd * (-_thl + _thl * 0.25 * k)
+			if not _bit(drive, q.x, q.y):
 				return false
 	return true
 
 
-func truck_rect() -> Rect2:
-	var half := Vector2(_thw, _thl) if truck_dir % 2 == 0 else Vector2(_thl, _thw)
-	return Rect2(truck - half, half * 2.0)
+## Is this point on the truck, or within grow units of it?
+func truck_has(p: Vector2, grow := 0.0) -> bool:
+	var fwd := DIRS[truck_dir]
+	var rel := p - truck
+	return absf(rel.dot(fwd)) <= _thl + grow and absf(rel.dot(Vector2(-fwd.y, fwd.x))) <= _thw + grow
+
+
+## The heading a stick direction asks for, or -1 for none.
+static func heading(v: Vector2) -> int:
+	if v == Vector2.ZERO:
+		return -1
+	return posmod(roundi(atan2(v.x, -v.y) / (PI / 4.0)), 8)
 
 
 func entrance(id: String) -> Dictionary:
@@ -150,9 +162,9 @@ func _step_foot(delta: float, v: Vector2) -> String:
 			jack_moving = true
 
 	# The truck: walk into it to get in.
-	var touching := truck_rect().grow(3.0).has_point(jack)
+	var touching := truck_has(jack, 3.0)
 	if hold_truck:
-		if not truck_rect().grow(10.0).has_point(jack):
+		if not truck_has(jack, 10.0):
 			hold_truck = false
 	elif touching:
 		mode = "truck"
@@ -177,31 +189,61 @@ func _step_truck(delta: float, v: Vector2, action: bool) -> void:
 	if action:
 		_get_out()
 		return
-	var want := -1
-	if absf(v.x) > absf(v.y):
-		want = 1 if v.x > 0 else 3
-	elif v.y != 0:
-		want = 2 if v.y > 0 else 0
+	var want := heading(v)
 	if want < 0:
 		return
+	var dist: float = float(cfg["truck"]["speed"]) * delta
+	if want % 2 == 1 and not _can_go_diagonal(want):
+		# A diagonal the street has no room for: drive along the street instead, on whichever
+		# half of the diagonal is open, keeping the present heading if it is one of them.
+		var halves: Array = [posmod(want - 1, 8), (want + 1) % 8]
+		if truck_dir == halves[1]:
+			halves.reverse()
+		want = -1
+		for h in halves:
+			var spot = turn_spot(h)
+			if spot != null and truck_ok(spot + DIRS[h], h):
+				want = h
+				break
+		if want < 0:
+			return
 	if want != truck_dir:
 		var at = turn_spot(want)
 		if at == null:
-			want = truck_dir  # no room to turn yet: keep rolling until there is
-			if DIRS[truck_dir].dot(v) < 0:
+			if DIRS[truck_dir].dot(v) <= 0.0:
 				return
+			# no room to turn yet: keep rolling until there is
 		else:
 			truck = at
 			truck_dir = want
-	var dist: float = float(cfg["truck"]["speed"]) * delta
+	var fwd := DIRS[truck_dir]
 	while dist > 0.0:
 		var s: float = minf(dist, 1.0)
-		var n: Vector2 = truck + DIRS[truck_dir] * s
-		if not truck_ok(n, truck_dir):
+		var n = _advance(truck, truck_dir, s)
+		if n == null:
 			break
 		truck = n
 		truck_moving = true
 		dist -= s
+
+
+## One step forward from p facing d, or null if the road stops it.
+## On a diagonal, a kerb stops one half of the movement and the truck slides along it.
+func _advance(p: Vector2, d: int, s: float):
+	var fwd := DIRS[d]
+	if truck_ok(p + fwd * s, d):
+		return p + fwd * s
+	if d % 2 == 1:
+		if truck_ok(p + Vector2(fwd.x * s, 0), d):
+			return p + Vector2(fwd.x * s, 0)
+		if truck_ok(p + Vector2(0, fwd.y * s), d):
+			return p + Vector2(0, fwd.y * s)
+	return null
+
+
+## Diagonals are taken only where the truck fits at an angle right where it is and can move.
+func _can_go_diagonal(d: int) -> bool:
+	return truck_ok(truck, d) and _advance(truck, d, 1.0) != null
 
 
 ## Where the truck can sit facing d, at or very near where it is now. Null if nowhere.
@@ -223,7 +265,7 @@ func turn_spot(d: int):
 
 
 func _get_out() -> void:
-	var side := DIRS[(truck_dir + 1) % 4]
+	var side := DIRS[(truck_dir + 2) % 8]
 	var fwd := DIRS[truck_dir]
 	var offs: Array[Vector2] = []
 	for r in [_thw + 9.0, _thw + 16.0, _thw + 26.0, _thw + 40.0]:

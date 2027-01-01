@@ -23,8 +23,10 @@ Each of these is mine, not the handoff's. Say the word and any of them changes.
 
 ## Jack and the truck
 - Jack starts at the wholesale market (X02) with the truck parked beside him. Nobody specified a start.
-- Jack walks at 80 units a second, eight directions. Drawn at 0.3 of the sheet's size — about as tall as a ground-floor door.
-- The truck is the Pork Chop Express sheet from the v2 handoff, drawn at its stated 64 × 64 units. It drives at 150 units a second in **four** directions; the four diagonal sprites are in the project and not used yet.
+- Jack walks at 80 units a second. Drawn at 0.3 of the sheet's size — about as tall as a ground-floor door.
+- The truck is the Pork Chop Express sheet from the v2 handoff, drawn at its stated 64 × 64 units. It drives at 150 units a second in **eight** directions, one sprite per heading.
+- Held diagonally into a kerb it slides along the street. Where a street has no room for it at an angle, it straightens onto whichever half of the diagonal is open and keeps driving.
+- Jack moves in eight directions too, but his sheet has only four facings (south, west, east, north), so on a diagonal he shows the nearest one.
 - Its footprint on the road is 26 × 56 units — the body, not the exhaust stacks, as the vehicle README asks.
 - **The drivable road is 5 units wider on each side than the painted tarmac** ("expand the roads a little wider"), so the truck can run a little onto the kerb. The painting itself is unchanged; wider painted streets would need new map art. `ROAD_EXTRA` in `tools/build_upperworld.py`.
 - Walk into the truck to get in; the action button gets out, driver's side first.

@@ -82,9 +82,9 @@ func _physics_process(delta: float) -> void:
 
 func _sync() -> void:
 	truck.position = logic.truck
-	# One drawn sprite per heading (vehicle/atlas.json): N and E on the top row, S and W below them.
+	# One drawn sprite per heading (vehicle/atlas.json): N NE E SE on the top row, S SW W NW below.
 	var cell: float = logic.cfg["truck"]["cell"]
-	var at: Vector2 = [Vector2(0, 0), Vector2(2, 0), Vector2(0, 1), Vector2(2, 1)][logic.truck_dir]
+	var at := Vector2(logic.truck_dir % 4, logic.truck_dir / 4)
 	truck.region_rect = Rect2(at * cell, Vector2(cell, cell))
 	jack.visible = logic.mode == "foot"
 	jack.position = logic.jack
@@ -111,4 +111,4 @@ func _sync() -> void:
 		hint.text = "push toward the door to go in"
 	else:
 		place.text = ""
-		hint.text = "walk into the truck to drive" if logic.truck_rect().grow(30.0).has_point(logic.jack) else ""
+		hint.text = "walk into the truck to drive" if logic.truck_has(logic.jack, 30.0) else ""

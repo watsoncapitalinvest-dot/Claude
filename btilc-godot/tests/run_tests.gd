@@ -67,7 +67,7 @@ func _field(id: String) -> PackedInt32Array:
 	var dist := PackedInt32Array()
 	dist.resize(gw * gh)
 	dist.fill(-1)
-	var blocked := wl.truck_rect().grow(6.0)  # walking into it within 3 gets in
+	# walking into it within 3 gets in
 	var start := _cell(wl.entrance(id)["access_v"])
 	var queue := PackedInt32Array([start.y * gw + start.x])
 	dist[queue[0]] = 0
@@ -77,7 +77,7 @@ func _field(id: String) -> PackedInt32Array:
 		head += 1
 		var x := i % gw
 		for n in [i + 1 if x < gw - 1 else -1, i - 1 if x > 0 else -1, i + gw, i - gw]:
-			if n >= 0 and n < gw * gh and grid[n] == 1 and dist[n] < 0 and not blocked.has_point(Vector2((n % gw) * CELL, (n / gw) * CELL)):
+			if n >= 0 and n < gw * gh and grid[n] == 1 and dist[n] < 0 and not wl.truck_has(Vector2((n % gw) * CELL, (n / gw) * CELL), 6.0):
 				dist[n] = dist[i] + 1
 				queue.append(n)
 	return dist
@@ -86,7 +86,7 @@ func _field(id: String) -> PackedInt32Array:
 ## Walk Jack to an entrance with real input, then push into it. Returns the id he went into, or "".
 func walk_to(id: String) -> String:
 	var e := wl.entrance(id)
-	if wl.truck_rect().grow(16.0).has_point(e["access_v"]):
+	if wl.truck_has(e["access_v"], 16.0):
 		return "parked"  # the truck is sitting on the doorstep
 	var dist := _field(id)
 	# Start from the nearest point of the grid that the route can actually use.
@@ -192,7 +192,7 @@ func test_every_door():
 		var got := walk_to(e["id"])
 		if got == "parked":  # only the market, where the truck starts: move it along and try again
 			wl.truck = Vector2(1096, 620)
-			wl.truck_dir = 1
+			wl.truck_dir = 2
 			got = walk_to(e["id"])
 		if not check(got == e["id"], "could not walk from %s into %s (%s): ended at %s having entered '%s'" % [from, e["id"], e["name"], wl.jack, got]):
 			wl.place_at_entrance(e["id"])
@@ -224,22 +224,43 @@ func test_truck():
 		return null
 	# No doors from the cab.
 	wl.truck = Vector2(1096, 620)
-	wl.truck_dir = 1
+	wl.truck_dir = 2
 	check(wl.step(DT, {"x": 0.0, "y": -1.0}) == "" and wl.mode == "truck", "a door opened for the truck")
 	# It cannot leave the road: drive at the kerb for three seconds.
 	wl.truck = Vector2(1000, 620)
-	wl.truck_dir = 1
+	wl.truck_dir = 2
 	for i in 180:
 		wl.step(DT, {"x": 0.0, "y": -1.0})
 	check(wl.truck_ok(wl.truck, wl.truck_dir) and wl.truck.y > 600, "the truck mounted the pavement: %s" % wl.truck)
 	# A turn started a little early still finds the side street.
 	wl.truck = Vector2(870, 620)
-	wl.truck_dir = 1
+	wl.truck_dir = 2
 	for i in 6:
 		wl.step(DT, {"x": 1.0, "y": 0.0})
 	for i in 90:
 		wl.step(DT, {"x": 0.0, "y": 1.0})
-	check(wl.truck_dir == 2 and wl.truck.y > 700 and absf(wl.truck.x - 890) < 20, "early turn south at Grant did not take: %s facing %d" % [wl.truck, wl.truck_dir])
+	check(wl.truck_dir == 4 and wl.truck.y > 700 and absf(wl.truck.x - 890) < 20, "early turn south at Grant did not take: %s facing %d" % [wl.truck, wl.truck_dir])
+	# Eight headings: every stick direction turns the truck to face it, in the middle of a crossroads.
+	for d in 8:
+		wl.truck = Vector2(890, 620)
+		wl.truck_dir = 2
+		var v: Vector2 = WorldLogic.DIRS[d].sign()
+		var faced := false
+		for i in 40:
+			wl.step(DT, {"x": v.x, "y": v.y})
+			faced = faced or wl.truck_dir == d
+			check(wl.truck_ok(wl.truck, wl.truck_dir), "heading %d left the road at %s" % [d, wl.truck])
+		# a diagonal out of a crossroads meets the corner, straightens up, and carries on down a street
+		var moved: Vector2 = wl.truck - Vector2(890, 620)
+		check(faced and moved.length() > 70.0 and moved.dot(WorldLogic.DIRS[d]) > 40.0, "stick %s: faced it %s, moved %s, ended heading %d" % [v, faced, moved, wl.truck_dir])
+	# Held diagonally into a kerb, it slides along the street instead of stopping dead.
+	wl.truck = Vector2(1000, 620)
+	wl.truck_dir = 2
+	for i in 120:
+		wl.step(DT, {"x": 1.0, "y": -1.0})
+	check(wl.truck.x > 1100 and wl.truck.y > 585 and wl.truck_ok(wl.truck, wl.truck_dir), "diagonal into the kerb: at %s facing %d" % [wl.truck, wl.truck_dir])
+	wl.truck = Vector2(1000, 620)
+	wl.truck_dir = 2
 	# Getting out puts Jack on walkable ground beside it, and he does not fall straight back in.
 	wl.step(DT, {"x": 0.0, "y": 0.0, "action": true})
 	check(wl.mode == "foot" and wl.foot_ok(wl.jack), "could not get out of the truck at %s" % wl.truck)
@@ -255,7 +276,7 @@ func test_drive_to_chinatown():
 	wl.reset()
 	var goal := Vector2(1096, 620)
 	var step := 6
-	var key := func(p: Vector2, d: int) -> int: return (int(p.y) / step * 4096 + int(p.x) / step) * 4 + d
+	var key := func(p: Vector2, d: int) -> int: return (int(p.y) / step * 4096 + int(p.x) / step) * 8 + d
 	var start := wl.truck
 	var sd := wl.truck_dir
 	var prev := {key.call(start, sd): null}
@@ -269,7 +290,7 @@ func test_drive_to_chinatown():
 		if p.distance_to(goal) < 10:
 			found = [p, d]
 			break
-		for nd in 4:
+		for nd in [0, 2, 4, 6]:
 			var np = p + WorldLogic.DIRS[nd] * step
 			if nd != d:  # a turn, exactly as the game makes one
 				wl.truck = p
