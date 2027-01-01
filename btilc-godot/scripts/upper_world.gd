@@ -24,7 +24,8 @@ func _ready() -> void:
 			add_child(tile)
 
 	truck = Sprite2D.new()
-	truck.texture = load("res://vehicle/cab.png")
+	truck.texture = load("res://" + logic.cfg["truck"]["sheet"])
+	truck.region_enabled = true
 	var ts: float = logic.cfg["truck"]["sprite_scale"]
 	truck.scale = Vector2(ts, ts)
 	add_child(truck)
@@ -81,7 +82,10 @@ func _physics_process(delta: float) -> void:
 
 func _sync() -> void:
 	truck.position = logic.truck
-	truck.rotation = logic.truck_dir * PI / 2.0
+	# One drawn sprite per heading (vehicle/atlas.json): N and E on the top row, S and W below them.
+	var cell: float = logic.cfg["truck"]["cell"]
+	var at: Vector2 = [Vector2(0, 0), Vector2(2, 0), Vector2(0, 1), Vector2(2, 1)][logic.truck_dir]
+	truck.region_rect = Rect2(at * cell, Vector2(cell, cell))
 	jack.visible = logic.mode == "foot"
 	jack.position = logic.jack
 	# Whoever is lower on screen is drawn in front.

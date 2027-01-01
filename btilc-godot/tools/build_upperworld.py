@@ -79,7 +79,10 @@ def paint(kind, grow=0.0):
             for (x, y) in pts[1:-1]: d.ellipse([x - w / 2, y - w / 2, x + w / 2, y + w / 2], fill=255)  # round joins
     return im
 
-drive = paint('tar')
+# The truck may run this far over the painted kerb on each side. John: "expand the roads a little wider."
+# The painting is not changed; this is only how much of it the truck is allowed on.
+ROAD_EXTRA = 5
+drive = paint('tar', grow=ROAD_EXTRA * 2)
 walk = paint('walk')
 walk.paste(255, mask=paint('pavers'))
 walk.paste(255, mask=drive)
@@ -136,7 +139,7 @@ for e in entrances:
 # Start: on foot outside the wholesale market, the truck on the nearest stretch of road beside it.
 mk = next(e for e in entrances if e['id'] == 'X02')
 def truck_ok(x, y, d):
-    hw, hl = (14, 27) if d in (0, 2) else (27, 14)
+    hw, hl = (15, 30) if d in (0, 2) else (30, 15)
     return all(0 <= int(x + a) < W and 0 <= int(y + b) < H and dp[int(x + a), int(y + b)] for a in (-hw, 0, hw) for b in (-hl, 0, hl))
 cands = [(x, y) for y in range(0, H, 2) for x in range(0, W, 2) if truck_ok(x, y, 0)]
 tx, ty = min(cands, key=lambda p: (p[0] - mk['access'][0]) ** 2 + (p[1] - mk['access'][1]) ** 2)
@@ -158,7 +161,8 @@ mask.save(os.path.join(OUT, 'masks/upper.png'), optimize=True)
 out = {
     'world': [W, H], 'art_scale': 2,
     'jack': {'start': mk['access'], 'speed': 80, 'half': [5, 4], 'sprite_scale': 0.3},
-    'truck': {'start': [tx, ty], 'dir': 0, 'speed': 150, 'half_width': 14, 'half_length': 27, 'sprite_scale': 0.5},
+    'truck': {'start': [tx, ty], 'dir': 0, 'speed': 150, 'half_width': 13, 'half_length': 28, 'sprite_scale': 0.5,
+              'sheet': 'vehicle/Pork_Chop_Express_128.png', 'cell': 128},
     'entrances': entrances,
     'check': {
         'walk_connected': wn == wt, 'drive_connected': dn == dt,

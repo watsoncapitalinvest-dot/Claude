@@ -10,7 +10,7 @@ Each of these is mine, not the handoff's. Say the word and any of them changes.
 - Nothing underground is built.
 
 ## Where you can go
-- **Walkable and drivable areas are read off the map's own SVG**, not drawn by hand: the tarmac strokes are road; pavement strokes, paved alleys, the plaza and the roads are walkable. Checked against the painting: 92% of the road mask lies on painted tarmac, 91% of the foot mask on painted paving.
+- **Walkable and drivable areas are read off the map's own SVG**, not drawn by hand: the tarmac strokes are road; pavement strokes, paved alleys, the plaza and the roads are walkable. Checked against the painting: the unwidened road mask lay 92% on painted tarmac and the foot mask 91% on painted paving.
 - Jack can walk on the road. The truck cannot leave the road and does not fit down alleys.
 - Parked cars, trees and street furniture painted on the map are **not** obstacles.
 - The piers and runways are walkable only where the SVG has a paved path.
@@ -24,7 +24,9 @@ Each of these is mine, not the handoff's. Say the word and any of them changes.
 ## Jack and the truck
 - Jack starts at the wholesale market (X02) with the truck parked beside him. Nobody specified a start.
 - Jack walks at 80 units a second, eight directions. Drawn at 0.3 of the sheet's size — about as tall as a ground-floor door.
-- The truck drives at 150 units a second in four directions, drawn at the handoff's 34 × 60 units. It is the cab only, as supplied.
+- The truck is the Pork Chop Express sheet from the v2 handoff, drawn at its stated 64 × 64 units. It drives at 150 units a second in **four** directions; the four diagonal sprites are in the project and not used yet.
+- Its footprint on the road is 26 × 56 units — the body, not the exhaust stacks, as the vehicle README asks.
+- **The drivable road is 5 units wider on each side than the painted tarmac** ("expand the roads a little wider"), so the truck can run a little onto the kerb. The painting itself is unchanged; wider painted streets would need new map art. `ROAD_EXTRA` in `tools/build_upperworld.py`.
 - Walk into the truck to get in; the action button gets out, driver's side first.
 - A turn started a little early or late still takes: the truck is slid up to 20 units along the road, and carried into the new street, to find the lane.
 - The truck never runs Jack's doors, and Jack cannot be run over by anything, because there is nothing else on the map.
