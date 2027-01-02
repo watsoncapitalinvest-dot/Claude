@@ -7,10 +7,16 @@ extends RefCounted
 
 const JAB := {"time": 0.3, "at": 0.1, "reach": 40.0, "damage": 1}
 const BIG := {"time": 0.55, "at": 0.25, "reach": 46.0, "damage": 4, "whiff": 0.25, "luck": 0.35}
+const WANG_JAB := {"time": 0.2, "at": 0.07, "reach": 40.0, "damage": 1}
+const WANG_KICK := {"time": 0.4, "at": 0.15, "reach": 52.0, "damage": 2}
 const WIND_UP := 0.45
 const RECOVER := 0.7
 
-var room: RoomLogic
+var room                   # a RoomLogic, or the Street: pos, partner, slide, toward, reachable_near, info, reset_partner
+var hero_kind := "jack"
+var partner_fights := true # false: he cannot see, and a man who reaches him hurts you
+var k := 1.0               # the size of the figures here against a room's
+var begun := 0
 var def: Dictionary
 var level := "med"
 var phase := "idle"        # idle, fight, won
@@ -32,7 +38,7 @@ var way_out := Vector2.ZERO   # where she is carried out
 var rng := RandomNumberGenerator.new()
 
 
-static func open(r: RoomLogic, d: Dictionary, level: String) -> Brawl:
+static func open(r, d: Dictionary, level: String) -> Brawl:
 	var b := Brawl.new()
 	b.room = r
 	b.def = d
@@ -49,7 +55,7 @@ func reset() -> void:
 	foes = []
 	stand = []
 	atk = {}
-	for s in def["stand"]:
+	for s in def.get("stand", []):
 		stand.append({"id": s["id"], "name": s["name"], "sheet": s["sheet"], "pos": Vector2(s["x"], s["y"]), "facing": 4, "state": "stand", "t": 0.0})
 
 
@@ -66,9 +72,11 @@ func _who(id: String) -> Dictionary:
 
 func _begin() -> void:
 	phase = "fight"
-	way_out = room.reachable_near(Vector2(def["exit"][0], def["exit"][1]))
+	begun += 1
+	if def.has("exit"):
+		way_out = room.reachable_near(Vector2(def["exit"][0], def["exit"][1]))
 	var grabbers: Array = []
-	for g in def["grabbers"]:
+	for g in def.get("grabbers", []):
 		grabbers.append(int(g))       # numbers out of a JSON file are not whole numbers until told to be
 	for i in def["spawns"].size():
 		var p: Array = def["spawns"][i]
@@ -87,6 +95,8 @@ func step(delta: float, inp: Dictionary) -> void:
 		face = v.normalized()
 	safe_t = maxf(0.0, safe_t - delta)
 	if phase == "idle":
+		if not def.has("trigger"):
+			return            # whoever owns this fight says when it starts
 		var tr: Dictionary = def["trigger"]
 		if room.pos.distance_to(Vector2(tr["x"], tr["y"])) <= float(tr["r"]):
 			_begin()
@@ -96,9 +106,9 @@ func step(delta: float, inp: Dictionary) -> void:
 	# the hero's own swing
 	if atk.is_empty():
 		if inp.get("action", false):
-			_swing(JAB)
+			_swing(WANG_JAB if hero_kind == "wang" else JAB)
 		elif inp.get("alt", false):
-			_swing(BIG)
+			_swing(WANG_KICK if hero_kind == "wang" else BIG)
 	else:
 		atk_t += delta
 		if not atk_done and atk_t >= float(atk["at"]):
@@ -115,8 +125,8 @@ func step(delta: float, inp: Dictionary) -> void:
 	for f in foes:
 		if not f["grab"] and alive(f):
 			left += 1
-	var taken: Dictionary = _who(def["taken"])
-	if left == 0 and taken["state"] == "gone":
+	var taken: Dictionary = _who(def.get("taken", ""))
+	if left == 0 and (taken.is_empty() or taken["state"] == "gone"):
 		phase = "won"
 
 
@@ -132,7 +142,7 @@ func _land() -> void:
 	var best := {}
 	for f in foes:
 		var to: Vector2 = f["pos"] - room.pos
-		if alive(f) and to.length() <= float(atk["reach"]) and (to.length() < 8.0 or to.normalized().dot(face) > 0.3):
+		if alive(f) and to.length() <= float(atk["reach"]) * k and (to.length() < 8.0 or to.normalized().dot(face) > 0.3):
 			if best.is_empty() or to.length() < (best["pos"] - room.pos).length():
 				best = f
 	if best.is_empty():
@@ -153,7 +163,7 @@ func hit(f: Dictionary, damage: int, from: Vector2) -> void:
 	if f["grab"]:
 		return
 	f["hp"] -= damage
-	f["pos"] = room.slide(f["pos"], from * 10.0)
+	f["pos"] = room.slide(f["pos"], from * 10.0 * k)
 	f["state"] = "down" if f["hp"] <= 0 else "hurt"
 	f["t"] = 0.0
 
@@ -161,6 +171,8 @@ func hit(f: Dictionary, damage: int, from: Vector2) -> void:
 func _step_partner(delta: float) -> void:
 	partner_cool = maxf(0.0, partner_cool - delta)
 	partner_swing = maxf(0.0, partner_swing - delta)
+	if not partner_fights:
+		return
 	# He takes a man of his own: not the one nearest the hero, unless there is only one left.
 	var yours := {}
 	for f in foes:
@@ -176,8 +188,8 @@ func _step_partner(delta: float) -> void:
 		return
 	var to: Vector2 = his["pos"] - room.partner
 	room.partner_dir = WorldLogic.heading(to)
-	if to.length() > 30.0:
-		room.partner = room.slide(room.partner, room.toward(room.partner, his["pos"]) * 130.0 * delta)
+	if to.length() > 30.0 * k:
+		room.partner = room.slide(room.partner, room.toward(room.partner, his["pos"]) * 130.0 * k * delta)
 		room.partner_moving = true
 	elif partner_cool <= 0.0:
 		partner_cool = 0.6
@@ -222,7 +234,7 @@ func _step_foe(f: Dictionary, delta: float) -> void:
 		"walk":
 			var target: Vector2 = room.pos if f["slot"] % 2 == 0 else room.partner
 			var to: Vector2 = target - f["pos"]
-			if to.length() > 26.0:
+			if to.length() > 26.0 * k:
 				_walk(f, target, speed, delta)
 			elif _turn_free(f):
 				f["facing"] = WorldLogic.heading(to)
@@ -232,7 +244,9 @@ func _step_foe(f: Dictionary, delta: float) -> void:
 			if f["t"] >= WIND_UP:
 				f["state"] = "strike"
 				f["t"] = 0.0
-				if f["slot"] % 2 == 0 and f["pos"].distance_to(room.pos) <= 34.0 and safe_t <= 0.0:
+				var at_him: bool = f["slot"] % 2 == 0 and f["pos"].distance_to(room.pos) <= 34.0 * k
+				var at_blind: bool = f["slot"] % 2 == 1 and not partner_fights and f["pos"].distance_to(room.partner) <= 34.0 * k
+				if (at_him or at_blind) and safe_t <= 0.0:
 					_hurt(int(ceil(float(def["foe"]["damage"]) * UnderLogic.LEVELS[level][1])))
 		"strike":
 			if f["t"] >= 0.2:
@@ -258,7 +272,7 @@ func _walk(f: Dictionary, to: Vector2, speed: float, delta: float) -> void:
 	var d: Vector2 = to - f["pos"]
 	if d.length() < 1.0:
 		return
-	var way := room.toward(f["pos"], to)
+	var way: Vector2 = room.toward(f["pos"], to)
 	f["facing"] = WorldLogic.heading(way)
 	f["pos"] = room.slide(f["pos"], way * minf(speed * delta, d.length()))
 

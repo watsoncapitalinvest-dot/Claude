@@ -16,7 +16,7 @@ var grid := PackedByteArray()       # where Jack's feet fit, on the coarse grid
 func _initialize() -> void:
 	wl = WorldLogic.load_default()
 	_build_grid()
-	for t in ["test_data", "test_walk_rules", "test_every_door", "test_rooms", "test_cast", "test_airport", "test_under_data", "test_under_moves", "test_under_routes", "test_under_random", "test_truck", "test_drive_to_chinatown", "test_fifty_random_runs", "test_real_scenes"]:
+	for t in ["test_data", "test_walk_rules", "test_every_door", "test_rooms", "test_cast", "test_airport", "test_street", "test_under_data", "test_under_moves", "test_under_routes", "test_under_random", "test_truck", "test_drive_to_chinatown", "test_fifty_random_runs", "test_real_scenes"]:
 		var before := failures.size()
 		var t0 := Time.get_ticks_msec()
 		var note = await call(t)
@@ -476,6 +476,202 @@ func test_drive_to_chinatown():
 	return "market to the Black Pool: %d units of road in %.0f s, then in through the door on foot" % [(path.size() - 1) * step, ticks / 60.0]
 
 
+# ---------- the chase, the scene in the road, the walk to the restaurant ----------
+
+## The shortest way for the truck from where it is to within reach of a point, as [[pos, heading], ...].
+func _truck_path(goal: Vector2, reach: float) -> Array:
+	var step := 6
+	var key := func(p: Vector2, d: int) -> int: return (int(p.y) / step * 4096 + int(p.x) / step) * 8 + d
+	var start := wl.truck
+	var sd := wl.truck_dir
+	var prev := {key.call(start, sd): null}
+	var queue := [[start, sd]]
+	var head := 0
+	var found = null
+	while head < queue.size():
+		var p: Vector2 = queue[head][0]
+		var d: int = queue[head][1]
+		head += 1
+		if p.distance_to(goal) < reach:
+			found = [p, d]
+			break
+		for nd in [0, 2, 4, 6]:
+			var np = p + WorldLogic.DIRS[nd] * step
+			if nd != d:
+				wl.truck = p
+				wl.truck_dir = d
+				np = wl.turn_spot(nd)
+			if np != null and wl.truck_ok(np, nd) and not prev.has(key.call(np, nd)):
+				prev[key.call(np, nd)] = [p, d]
+				queue.append([np, nd])
+	wl.truck = start
+	wl.truck_dir = sd
+	var path := []
+	var cur = found
+	while cur != null:
+		path.push_front(cur)
+		cur = prev[key.call(cur[0], cur[1])]
+	return path
+
+
+## Drives the truck down a path through the street's own step, until the path ends or the test says stop.
+func _drive(st: Street, path: Array, stop: Callable) -> int:
+	var i := 1
+	var ticks := 0
+	while i < path.size() and ticks < 60 * 240 and not stop.call():
+		var tp: Vector2 = path[i][0]
+		var td: int = path[i][1]
+		if wl.truck_dir == td and (tp - wl.truck).dot(WorldLogic.DIRS[td]) <= 0.5:
+			i += 1
+			continue
+		var dir := WorldLogic.DIRS[td]
+		st.step(DT, {"x": dir.x, "y": dir.y})
+		ticks += 1
+	return ticks
+
+
+func _street_bot(st: Street) -> Dictionary:
+	var b := st.brawl
+	if b != null and b.phase == "fight":
+		var best := {}
+		for f in b.foes:
+			if b.alive(f) and (best.is_empty() or f["pos"].distance_to(st.pos) < best["pos"].distance_to(st.pos)):
+				best = f
+		if not best.is_empty():
+			var d: Vector2 = best["pos"] - st.pos
+			if d.length() > 16.0 or b.face.dot(d.normalized()) < 0.5:
+				return {"x": signf(d.x) if absf(d.x) > 3.0 else 0.0, "y": signf(d.y) if absf(d.y) > 3.0 else 0.0}
+			return {"action": true}
+	# otherwise along the arrows
+	var at := st.progress()
+	var to: Vector2 = st.arrows[mini(at + 3, st.arrows.size() - 1)]
+	if at >= st.arrows.size() - 4:
+		to = wl.entrance(st.cfg["escort"]["to"])["access_v"]
+	var d2: Vector2 = to - st.pos
+	return {"x": signf(d2.x) if absf(d2.x) > 2.0 else 0.0, "y": signf(d2.y) if absf(d2.y) > 2.0 else 0.0}
+
+
+func test_street():
+	var notes: Array[String] = []
+	for lvl in ["easy", "med", "hard", "call_the_president"]:
+		wl.reset()
+		var done := {}
+		var st := Street.open(wl, done, lvl)
+		for i in 30:
+			st.step(DT, {})
+		check(st.phase == "wait" and st.route.is_empty(), "the chase was set before the airport was done")
+		# The airport is over: he is on the pavement outside it, the truck parked on the road near by.
+		done["airport"] = true
+		wl.place_at_entrance("X03")
+		st.step(DT, {})
+		if not check(st.phase == "ready" and st.route.size() > 50 and not st.car_gone, "no car to follow after the airport: %s" % st.phase):
+			return
+		check(st.say.has("chase_start"), "nothing is said when the car appears")
+		st.say.clear()
+		var parked := false
+		for p in st.route:
+			for d in [0, 2]:
+				if not parked and p.distance_to(st.car) > 60.0 and wl.truck_ok(p, d):
+					wl.truck = p
+					wl.truck_dir = d
+					parked = true
+		check(parked, "nowhere to park the truck by the airport")
+		var from := st.car
+		for i in 120:
+			st.step(DT, {})
+		check(st.car == from and st.phase == "ready", "the car left before he was in the truck")
+		wl.mode = "truck"
+		st.step(DT, {})
+		check(st.phase == "chase", "getting in the truck near the car did not start the chase")
+		# Losing it puts everything back.
+		var held: Vector2 = wl.truck
+		for i in 60 * 30:
+			st.step(DT, {})
+			if st.lost > 0:
+				break
+		check(st.lost == 1 and st.phase == "ready" and st.car == st.route[0] and wl.truck == held and st.say.has("chase_lost"), "sitting still did not lose the car and start again: lost %d, %s" % [st.lost, st.phase])
+		st.say.clear()
+		st.step(DT, {})
+		# Following it.
+		var end: Vector2 = st.route[st.route.size() - 1]
+		var path := []
+		var ticks := 0
+		var legs := 0
+		var at := 0
+		for i in st.route.size():
+			if st.route[i].distance_to(wl.truck) < st.route[at].distance_to(wl.truck):
+				at = i
+		at += 15
+		while st.phase == "chase":       # the way the car went, a stretch at a time
+			path = _truck_path(st.route[mini(at, st.route.size() - 1)], 40.0)
+			if path.size() > 1:
+				ticks += _drive(st, path, func() -> bool: return st.phase != "chase")
+				legs += 1
+			if at >= st.route.size() - 1:
+				break
+			at += 15
+		for i in 60 * 40:
+			if st.phase != "chase":
+				break
+			st.step(DT, {})
+		check(legs > 3, "the truck cannot drive where the car goes: %d legs, at %d of %d, truck %s heading %d, car %s, lost %d" % [legs, at, st.route.size(), wl.truck, wl.truck_dir, st.car, st.lost])
+		if not check(st.phase == "stuck" and st.lost == 1, "following the car did not end at the scene: %s, lost %d, %.0f from the end" % [st.phase, st.lost, wl.truck.distance_to(end)]):
+			return
+		# Held there while it plays.
+		var stuck_at: Vector2 = wl.truck
+		var most := 0
+		var roles := {}
+		for i in 60 * 30:
+			st.step(DT, {"x": 1.0, "y": 0.0, "action": true})
+			most = maxi(most, st.figures().size())
+			for f in st.figures():
+				roles[f["role"]] = true
+			if st.phase != "stuck":
+				break
+		check(st.phase == "go" and wl.truck == stuck_at and wl.mode == "truck", "the truck was not held through the scene, or he got out")
+		check(roles.size() == st.cfg["cast"].size() and most >= 10, "not everyone in the cast turned up: %s" % str(roles.keys()))
+		check(st.say.has("go"), "nothing tells him to go")
+		check(wl.truck_ok(st.target, 0) or wl.truck_ok(st.target, 2) or st.target.distance_to(wl.truck) < 200.0, "the one to drive at is not on the road")
+		# Drive into him.
+		path = _truck_path(st.target, 12.0)
+		if not check(path.size() > 1, "the truck cannot reach the one standing in the road"):
+			return
+		_drive(st, path, func() -> bool: return st.phase != "go")
+		check(st.phase == "flash", "driving into him did nothing: %s" % st.phase)
+		for i in 120:
+			st.step(DT, {})
+		if not check(st.phase == "escort" and st.hero == "wang" and wl.mode == "foot" and wl.truck_gone and done.has("chase"), "after the flash he is not on foot as Wang with the truck gone"):
+			return
+		check(st.arrows.size() > 30 and st.arrows[st.arrows.size() - 1].distance_to(wl.entrance("U07")["access_v"]) < 30.0, "the arrows do not lead to the Dragon")
+		for a in st.arrows:
+			if not wl.foot_ok(a):
+				check(false, "an arrow is somewhere he cannot walk: %s" % a)
+				break
+		# A lost fight puts him back where that fight began.
+		var guard := 0
+		while st.brawl != null and st.brawl.phase == "idle" and guard < 60 * 60:
+			st.step(DT, _street_bot(st))
+			guard += 1
+		check(st.brawl != null and st.brawl.phase == "fight" and st.brawl.foes.size() >= 2, "walking the arrows did not start a fight")
+		var back := Vector2(st.info["entry"][0], st.info["entry"][1])
+		st.brawl._hurt(st.brawl.hp)
+		check(st.brawl.restarts == 1 and st.pos == back and st.brawl.phase == "idle", "being knocked out did not put him back at the start of that fight")
+		# All the way.
+		var blind_gap := 0.0
+		guard = 0
+		while st.phase == "escort" and guard < 60 * 400:
+			st.step(DT, _street_bot(st))
+			blind_gap = maxf(blind_gap, st.partner.distance_to(st.pos))
+			guard += 1
+		check(st.phase == "over" and done.has("alley") and st.hero == "jack", "the walk never reached the Dragon: %s, fight %d of %d, %.0f away" % [st.phase, st.wave_i, st.waves.size(), st.pos.distance_to(wl.entrance("U07")["access_v"])])
+		check(st.wave_i == st.waves.size(), "he arrived with fights not fought")
+		check(blind_gap < 60.0, "the blind man was left %.0f behind" % blind_gap)
+		check(st.say.has("dragon"), "nothing is said on arriving")
+		notes.append("%s: chase %.0fs, walk %.0fs" % [lvl, ticks / 60.0, guard / 60.0])
+	wl.reset()
+	return ", ".join(notes)
+
+
 # ---------- underground ----------
 
 ## The airport: walk toward the two women, six come in from every side, two carry one off, the other is
@@ -632,7 +828,7 @@ func test_under_data():
 			clips.append(a["clip"])
 		for c in clips:
 			check(ResourceLoader.exists(dir + c + "_R.png") and ResourceLoader.exists(dir + c + "_L.png"), "%s: no strip for %s" % [who, c])
-	check(rooms == 47, "expected 47 rooms in the four chapters, found %d" % rooms)
+	check(rooms == 46, "expected 46 rooms in the three chapters, found %d" % rooms)
 	return "%d rooms in five chapters, %d ledges, each with something to jump from" % [rooms, ledges]
 
 
@@ -950,7 +1146,7 @@ func _under_bot(u: UnderLogic) -> Dictionary:
 ## Both chapters, start to finish, as Jack and as Wang, on every difficulty, with real input and nothing skipped.
 func test_under_routes():
 	var notes: Array[String] = []
-	var fought := {"alley": 1, "white_tiger": 2, "wing_kong": 7, "rescue": 7}
+	var fought := {"white_tiger": 2, "wing_kong": 7, "rescue": 7}
 	for cid in fought:
 		for who in ["jack", "wang"]:
 			var times: Array[String] = []
@@ -989,7 +1185,7 @@ func test_under_random():
 	var moved := 0
 	for run in 40:
 		rng.seed = 500 + run
-		var cid: String = ["wing_kong", "rescue", "alley", "white_tiger"][run % 4]
+		var cid: String = ["wing_kong", "rescue", "white_tiger"][run % 3]
 		var u := UnderLogic.open(cid, ["easy", "med", "hard", "call_the_president"][run % 4], ["jack", "wang"][(run / 2) % 2])
 		_settle(u)
 		u._enter_room(rng.randi_range(0, u.keys.size() - 1))
@@ -1157,9 +1353,12 @@ func test_real_scenes():
 	check(game.objective().contains("airport"), "the first thing asked is not the drive to the airport: '%s'" % game.objective())
 	game.show_interior(game.world.entrance("X03"))
 	game.done["airport"] = true
-	check(game.objective().contains("alley"), "finishing the airport did not move the story on: '%s'" % game.objective())
+	check(game.objective().contains("car"), "finishing the airport did not move the story on: '%s'" % game.objective())
 	game.show_world()
 	await physics_frame
+	check(not game.talk.is_empty() and game.street.phase == "ready", "coming out of the airport did not put a car there to follow")
+	game.talk = []
+	game._show_talk()
 	game.world.place_at_entrance("U08")
 	game.world.hold_entrance = ""
 	game.fake_input = {"x": 0.0, "y": -1.0}

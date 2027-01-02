@@ -117,9 +117,21 @@ John: "side scrolling should only be for the underground maps."
 - Wang cannot be hurt here yet. Knock-down and revive for all stars is not built.
 - The test player wins the ambush in about four seconds, so it is too easy as it stands.
 
+## The chase, the scene in the road, the walk to the Dragon (all on the street map)
+Code in `scripts/street.gd`; who stands where and every number in `data/street.json`; talk in `story/lines.txt`.
+
+- **The chase.** Leaving the airport puts a car outside. It waits until you are in the truck near it, then drives to the funeral alley. It eases off while you are behind it. Fall 520 units behind and it is lost: the truck and the car go back to where the chase began. Getting ahead of it loses nothing.
+- **The scene.** When the car has gone and the truck reaches the end of its route, the truck is held: no driving, no getting out. Fourteen seconds play out in the road ahead of it — six mourners cross, two lines of four fight, the three Storms arrive one by one, then Lo Pan stands in the road. A line tells you to go and the truck is freed. Drive into him: white screen.
+- **The walk.** The truck is gone. You are Wang; Jack walks behind, dark, marked CAN'T SEE. Green arrows run along the pavement to the Dragon. There are four fights on the way, of two or three men. A man who reaches Jack hurts you: there is one health bar. Knocked out, you go back to where that fight began. You cannot enter any door until you reach the Dragon, and not while a fight is unfinished.
+- **Arriving** gives control back to Jack and opens the swap underground. Playing Wang in rooms above ground is not built yet.
+- **Mine:** every timing and position in the scene, the car's speeds, how far is "lost", four fights and where, enemy health 2, Wang's strike (1) and kick (2), that Jack shares your health rather than having his own.
+- **Stand-ins:** the car is a green box; the mourners are green Jacks; the fighting lines only sway; the Storms and Lo Pan stand still because only a standing pose exists top-down.
+- **Too easy and too short as it stands:** the test player does the walk in ten seconds. It is about 450 units from the alley to the Dragon.
+- The old side-on foggy alley chapter is removed. Its painting is unused.
+
 ## Still the interim versions
-- The alley and the White Tiger are still the side-on chapters, entered at the tenement basement and the White Tiger room. They are to be rebuilt top-down to the plan agreed in chat.
-- Nothing from that plan after the airport is built yet.
+- The White Tiger is still the side-on chapter. It is to be rebuilt top-down to the plan agreed in chat.
+- Nothing from that plan after the arrival at the Dragon is built yet.
 
 ## Not built, and why
 - Any dialogue, the ending, the wheelchairs, guns, creatures.

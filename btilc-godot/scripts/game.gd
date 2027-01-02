@@ -3,6 +3,7 @@ extends Node
 
 var main: Node = null
 var world: WorldLogic = null
+var street: Street = null
 var screen: Node = null
 var under: UnderLogic = null
 var under_from: Dictionary = {}   # the map door of the room Jack went underground from
@@ -33,6 +34,7 @@ var _prev_swap := false
 func _ready() -> void:
 	_setup_input()
 	world = WorldLogic.load_default()
+	street = Street.open(world, done, difficulty)
 	_load_lines()
 	_talk_layer = CanvasLayer.new()
 	_talk_layer.layer = 50
@@ -70,6 +72,14 @@ func say(key: String) -> void:
 	talk = _lines.get(key, []).duplicate()
 	_talk_prev = true     # the press that caused this does not also dismiss it
 	_show_talk()
+
+
+## The same, after whatever is already being said.
+func say_more(key: String) -> void:
+	if talk.is_empty():
+		say(key)
+	else:
+		talk.append_array(_lines.get(key, []))
 
 
 func _show_talk() -> void:
@@ -158,6 +168,7 @@ func new_game(level: String, who := "jack") -> void:
 	done = {}
 	visited = {}
 	world.reset()
+	street = Street.open(world, done, difficulty)
 	talk = []
 	# The first scene: at the market with the truck, and the two of them drive out to the airport together.
 	show_world()
@@ -235,7 +246,11 @@ func objective() -> String:
 
 
 ## What the story is waiting for: {id, goal, room, name}. The surface scenes are here; the rest are chapters.
-const SURFACE := [{"id": "airport", "goal": "Drive Wang to the airport", "room": "X03", "name": "The airport"}]
+const SURFACE := [
+	{"id": "airport", "goal": "Drive Wang to the airport", "room": "X03", "name": "The airport"},
+	{"id": "chase", "goal": "Follow that car", "room": "", "name": "The chase"},
+	{"id": "alley", "goal": "Lead Jack to the Dragon of the Black Pool", "room": "U07", "name": "The road to the Dragon"},
+]
 
 
 func next_step() -> Dictionary:

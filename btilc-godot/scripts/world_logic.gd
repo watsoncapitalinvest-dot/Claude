@@ -69,7 +69,15 @@ func setup(mask: Image, data: Dictionary) -> void:
 	reset()
 
 
+var truck_locked := false   # it cannot move
+var no_exit := false        # he cannot get out of it
+var truck_gone := false     # it has been taken
+
+
 func reset() -> void:
+	truck_locked = false
+	no_exit = false
+	truck_gone = false
 	var j: Dictionary = cfg["jack"]
 	var t: Dictionary = cfg["truck"]
 	mode = "foot"
@@ -164,7 +172,7 @@ func _step_foot(delta: float, v: Vector2) -> String:
 			jack_moving = true
 
 	# The truck: walk into it to get in.
-	var touching := truck_has(jack, 3.0)
+	var touching := not truck_gone and truck_has(jack, 3.0)
 	if hold_truck:
 		if not truck_has(jack, 10.0):
 			hold_truck = false
@@ -188,7 +196,9 @@ func _step_foot(delta: float, v: Vector2) -> String:
 
 func _step_truck(delta: float, v: Vector2, action: bool) -> void:
 	truck_moving = false
-	if action:
+	if truck_locked:
+		return
+	if action and not no_exit:
 		_get_out()
 		return
 	var want := heading(v)

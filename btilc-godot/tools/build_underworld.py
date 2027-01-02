@@ -26,12 +26,6 @@ RED3 = ['Brawler', 'Striker', 'Staff']
 CHAPTERS = {
     # The airport is a top-down scene now (data/encounters.json). These two are still the interim side-on
     # versions and are to be rebuilt top-down: John: "side scrolling should only be for the underground maps".
-    'alley': {
-        'name': 'The alley', 'needs': 'airport', 'goal': 'Follow them into Chinatown: the alley by the tenement',
-        'from_room': 'U06', 'from_mark': 2, 'rooms': ['AL'],
-        'party': [{'id': 'Chang Sing', 'kind': 'changsing', 'dir': 'film/Allies/Chang_Sing/Wrap'},
-                  {'id': 'Chang Sing', 'kind': 'changsing', 'dir': 'film/Allies/Chang_Sing/Uncovered'}],
-        'ends': {'room': 'U07', 'mark': 2}},
     'white_tiger': {
         'name': 'The White Tiger', 'needs': 'alley', 'goal': 'She was taken to the White Tiger',
         'from_room': 'U08', 'from_mark': 4, 'rooms': ['T1', 'T2'], 'party': [],
