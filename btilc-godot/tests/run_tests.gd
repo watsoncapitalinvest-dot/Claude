@@ -16,7 +16,7 @@ var grid := PackedByteArray()       # where Jack's feet fit, on the coarse grid
 func _initialize() -> void:
 	wl = WorldLogic.load_default()
 	_build_grid()
-	for t in ["test_data", "test_walk_rules", "test_every_door", "test_rooms", "test_cast", "test_airport", "test_street", "test_talk_scenes", "test_under_data", "test_under_moves", "test_under_routes", "test_under_random", "test_truck", "test_drive_to_chinatown", "test_fifty_random_runs", "test_real_scenes"]:
+	for t in ["test_data", "test_walk_rules", "test_every_door", "test_rooms", "test_cast", "test_airport", "test_street", "test_talk_scenes", "test_under_data", "test_under_moves", "test_under_routes", "test_under_plan", "test_under_random", "test_truck", "test_drive_to_chinatown", "test_fifty_random_runs", "test_real_scenes"]:
 		var before := failures.size()
 		var t0 := Time.get_ticks_msec()
 		var note = await call(t)
@@ -936,7 +936,7 @@ func _settle(u: UnderLogic) -> void:
 
 
 func test_under_moves():
-	var u := UnderLogic.open("wing_kong", "med", "jack")
+	var u := UnderLogic.open("wing_kong", "med", "jack", true)
 	_settle(u)
 	var h := u.hero
 	check(u.room["key"] == "N01" and u.on_floor(h) and is_equal_approx(h.pos.x, 90.0), "does not start at the foot of the stairs in the Ho Tai storeroom: %s" % h.pos)
@@ -944,7 +944,7 @@ func test_under_moves():
 	# Jump heights: Jack's, a tapped one, and Wang's, which is higher.
 	var tops := {}
 	for who in ["jack", "wang"]:
-		var v := UnderLogic.open("wing_kong", "med", who)
+		var v := UnderLogic.open("wing_kong", "med", who, true)
 		_settle(v)
 		var top := v.hero.pos.y
 		v.step(DT, {"jump": true, "jump_held": true})
@@ -961,7 +961,7 @@ func test_under_moves():
 	check(u.floor_y - top < tops["jack"] * 0.6, "a tapped jump is not shorter: %.0f" % (u.floor_y - top))
 	# The way back up is at the stairs, and only when up is pressed.
 	check(_idle(u, 30, {}) == "" and u.hint.contains("back up"), "standing at the stairs: '%s'" % u.hint)
-	var v2 := UnderLogic.open("wing_kong", "med", "jack")
+	var v2 := UnderLogic.open("wing_kong", "med", "jack", true)
 	_settle(v2)
 	check(_idle(v2, 5, {"y": -1.0}) == "back", "pressing up at the stairs did not go back up")
 	# Through the storeroom door: nothing at the far wall until he is at the door and presses up.
@@ -1021,7 +1021,7 @@ func test_under_moves():
 
 	# Jack against Thunder in the Iron Basin: the jab always lands; the big punch misses about a quarter of the
 	# time and about a third of those land anyway.
-	u = UnderLogic.open("wing_kong", "med", "jack")
+	u = UnderLogic.open("wing_kong", "med", "jack", true)
 	_settle(u)
 	u._enter_room(u.keys.find("N05"))
 	h = u.hero
@@ -1065,7 +1065,7 @@ func test_under_moves():
 	check(before_hp - th["hp"] == (swings - u.whiffs) * 4 + u.accidental * 6, "big punch damage does not add up: %d" % (before_hp - th["hp"]))
 
 	# Wang: three presses are three different hits, 1 + 1 + 2, faster than one of Jack's big punches; a flying kick.
-	u = UnderLogic.open("wing_kong", "med", "wang")
+	u = UnderLogic.open("wing_kong", "med", "wang", true)
 	_settle(u)
 	u._enter_room(u.keys.find("N05"))
 	h = u.hero
@@ -1103,7 +1103,7 @@ func test_under_moves():
 	check(1000 - th["hp"] == 2, "the flying kick did %d" % (1000 - th["hp"]))
 
 	# Being hit: the wind-up is seen first; ducking avoids what is aimed at the head; beaten restarts the room.
-	u = UnderLogic.open("rescue", "med", "jack")
+	u = UnderLogic.open("rescue", "med", "jack", true)
 	_settle(u)
 	check(u.party.size() == 8 and u.party[0]["id"] == "Egg_Shen", "Egg, five fighters and (later) the two brides should make the party")
 	_idle(u, 3, {})
@@ -1140,7 +1140,7 @@ func test_under_moves():
 	check(h.state == "down", "Jack was never knocked down")
 	_idle(u, 110, {})
 	# Ordinary men: seven come through the storeroom door, three in the room at a time, one swinging at a time.
-	var w := UnderLogic.open("wing_kong", "med", "jack")
+	var w := UnderLogic.open("wing_kong", "med", "jack", true)
 	_settle(w)
 	w._enter_room(w.keys.find("N02B"))
 	check(w.foes.size() == 3 and w.waiting.size() == 4 and not w.clear(), "the storeroom should open with three of seven in it: %d + %d" % [w.foes.size(), w.waiting.size()])
@@ -1163,7 +1163,7 @@ func test_under_moves():
 			break
 	check(w.clear() and w.foes.size() == 7 and w.defeated.has("N02B"), "the seven were not all put down: %d came in, %d waiting" % [w.foes.size(), w.waiting.size()])
 	# The partner takes a man of his own rather than trailing the player.
-	var w2 := UnderLogic.open("wing_kong", "med", "jack")
+	var w2 := UnderLogic.open("wing_kong", "med", "jack", true)
 	_settle(w2)
 	w2._enter_room(w2.keys.find("N02B"))
 	var apart := 0
@@ -1188,7 +1188,22 @@ func test_under_moves():
 func _under_bot(u: UnderLogic) -> Dictionary:
 	var h := u.hero
 	if u.in_transition():
-		return {}
+		return {"y": -1.0} if u.trans.get("floods", false) else {}     # up at the air gap while the lift fills
+	if not u.prompt.is_empty():
+		return {u.prompt["key"]: true} if u.prompt["t"] > 0.2 else {}
+	if not u.crawl_done:
+		return {} if (u.looking() or u.about_to_look()) else {"x": float(u.flow())}
+	if float(u.room["swim_top"]) > 0.0 and u.room.has("exit_x"):
+		for hg in u.hangers:
+			if hg["up"] and hg["pos"].distance_to(h.pos + Vector2(0, -20.0)) < 70.0:
+				return {"action": true}
+		var sx: float = float(u.room["exit_x"]) - h.pos.x
+		return {"x": signf(sx) if absf(sx) > 20.0 else 0.0, "y": -1.0}
+	if u.clear():
+		for l in u.room.get("locks", []):
+			if not u.freed.has(l["frees"]):
+				var lx: float = float(l["x"]) - h.pos.x
+				return {"x": signf(lx)} if absf(lx) > 10.0 else {"y": -1.0}
 	if not u.clear():
 		var b: Dictionary = u.nearest_foe(h.pos.x)
 		for f in u.foes:
@@ -1232,7 +1247,9 @@ func _under_bot(u: UnderLogic) -> Dictionary:
 ## Both chapters, start to finish, as Jack and as Wang, on every difficulty, with real input and nothing skipped.
 func test_under_routes():
 	var notes: Array[String] = []
-	var fought := {"wing_kong": 7, "rescue": 7}
+	var fought := {"wing_kong": 6, "rescue": 7}
+	var prompts := {"wing_kong": 1, "rescue": 5}      # Thunder once; Rain, Lo Pan twice, Thunder, Lightning
+	var skipped := ["A4", "N04", "B3", "B1", "B2"]     # told in stills
 	for cid in fought:
 		for who in ["jack", "wang"]:
 			var times: Array[String] = []
@@ -1257,11 +1274,160 @@ func test_under_routes():
 					if not check(is_finite(p.x) and p.x >= 0.0 and p.x <= u.width() and p.y <= u.floor_y + 0.5 and p.y > -400.0, "%s %s %s: out of bounds at %s in %s" % [cid, who, lvl, p, u.room["key"]]):
 						return null
 				check(got == "end", "%s as %s on %s: never reached the end (room %s after %d s)" % [cid, who, lvl, u.room["key"], ticks / 60])
-				check(seen == u.keys, "%s as %s on %s: rooms were not taken once each in order: %s" % [cid, who, lvl, seen])
-				check(u.defeated.size() == fought[cid], "%s as %s on %s: beat %d of %d" % [cid, who, lvl, u.defeated.size(), fought[cid]])
+				var want: Array = []
+				for key in u.keys:
+					if not key in skipped:
+						want.append(key)
+				check(seen == want, "%s as %s on %s: rooms were not taken once each in order: %s" % [cid, who, lvl, seen])
+				check(u.defeated.size() >= fought[cid], "%s as %s on %s: beat %d of %d" % [cid, who, lvl, u.defeated.size(), fought[cid]])
+				check(u.prompt_hits >= prompts[cid] and u.prompt_misses == 0, "%s as %s on %s: %d reflex moments met, %d missed" % [cid, who, lvl, u.prompt_hits, u.prompt_misses])
+				if cid == "wing_kong":
+					check(u.freed.size() == 2 and u.drowned == 0 and u.seen == 0, "%s on %s: locks %d, drowned %d, seen %d" % [who, lvl, u.freed.size(), u.drowned, u.seen])
 				times.append("%ds%s" % [ticks / 60, "" if falls == 0 else " (%d falls)" % falls])
 			notes.append("%s/%s %s" % [cid, who, " ".join(times)])
 	return "; ".join(notes)
+
+
+## The things the agreed plan adds under the Wing Kong, one at a time.
+func test_under_plan():
+	var u := UnderLogic.open("wing_kong", "med", "jack")
+	# the lift floods: let go of up and he drowns, and it starts again from the stall
+	u._enter_room(u.keys.find("N02"))
+	u.trans = {}
+	var guard := 0
+	while not u.in_transition() and guard < 60 * 30:
+		u.step(DT, _under_bot(u))
+		guard += 1
+	while u.trans.get("phase", "") != "ride" and guard < 60 * 40:
+		u.step(DT, {})
+		guard += 1
+	check(u.trans.get("floods", false), "the lift down does not flood")
+	for i in 60 * 12:
+		u.step(DT, {})
+		if u.drowned > 0:
+			break
+	check(u.drowned == 1 and u.in_transition() and u.room["key"] == "N02", "standing in the flooding lift without swimming up did not drown him and start the lift again")
+	while u.in_transition():
+		u.step(DT, {"y": -1.0})
+	check(u.room["key"] == "A2" and u.air > 0.9 and u.hangers.size() == 7, "holding up did not get him out of the lift with his air, into the water with things hanging in it: %s %.2f %d" % [u.room["key"], u.air, u.hangers.size()])
+	# they are somewhere else each time, and never wall the water off
+	var first: Array = []
+	for hg in u.hangers:
+		first.append(hg["pos"])
+		check(hg["pos"].y > float(u.room["swim_top"]) + 50.0 and hg["pos"].y < u.floor_y, "something hangs outside the water")
+	u._enter_room(u.room_i)
+	var moved := 0
+	for i in u.hangers.size():
+		moved += int(u.hangers[i]["pos"] != first[i])
+	check(moved >= 5, "what hangs in the water is in the same place every time")
+	# swimming into one tangles him and costs air; doing nothing drowns him back to the lift
+	var before := u.air
+	u.hero.pos = u.hangers[0]["pos"] + Vector2(0, 20.0)
+	u.trans = {}
+	u.step(DT, {})
+	u.step(DT, {})
+	check(u.tangled > 0.0 and u.air < before - 0.07 and not u.hangers[0]["up"], "swimming into one did not tangle him")
+	u.hero.pos = u.hangers[1]["pos"] + Vector2(-60.0, 20.0)
+	for i in 60:
+		u.step(DT, {})
+	before = u.air
+	u.step(DT, {"action": true})
+	check(not u.hangers[1]["up"] and u.air < before - 0.03 and u.tangled <= 0.0, "a punch did not knock one aside at the cost of a breath")
+	for i in 60 * 30:
+		u.step(DT, {})
+		if u.drowned > 1:
+			break
+	check(u.drowned == 2 and u.trans.get("floods", false) and u.room["key"] == "A2", "running out of air in the water did not put him back in the stalled lift")
+	# the capture is told in stills and the story picks up in the Iron Basin
+	u = UnderLogic.open("wing_kong", "med", "jack")
+	u.auto_cut = false
+	u._enter_room(u.keys.find("A3"))
+	u.trans = {}
+	guard = 0
+	while u.cut.is_empty() and guard < 60 * 30:
+		u.step(DT, _under_bot(u))
+		guard += 1
+	check(u.cut.size() == 4, "climbing to the grate did not start the stills")
+	for i in 30:
+		u.step(DT, {"x": 1.0})
+	check(u.cut.size() == 4 and u.room["key"] == "A3", "the stills went by on their own")
+	for i in 4:
+		u.cut_next()
+	check(u.room["key"] == "N05" and not u.boss.is_empty(), "the stills did not end in the Iron Basin with Thunder")
+	check(u.say.has("basin"), "nothing is said on waking in the Iron Basin")
+	# Thunder: to half, then the moment. Missing it gives him a quarter back.
+	var th: Dictionary = u.boss
+	while u.in_transition():
+		u.step(DT, {})
+	u._hit(th, 999)
+	check(th["hp"] == th["max_hp"] / 2 and not u.prompt.is_empty() and u.alive(th), "Thunder at half did not bring the reflex moment")
+	var frozen: Vector2 = u.hero.pos
+	for i in 40:
+		u.step(DT, {"x": 1.0})
+	check(not u.prompt.is_empty() and u.hero.pos == frozen, "the world did not hold still for the moment")
+	for i in 8:
+		u.step(DT, {})
+	check(u.prompt.is_empty() and u.prompt_misses == 1 and th["hp"] > th["max_hp"] / 2 + 2, "missing the moment did not give him a quarter back: %d of %d" % [th["hp"], th["max_hp"]])
+	u._hit(th, 999)
+	var wrong: String = "jump" if u.prompt["key"] != "jump" else "alt"
+	u.step(DT, {wrong: true})
+	check(u.prompt.is_empty() and u.prompt_misses == 2, "the wrong button counted")
+	u._hit(th, 999)
+	u.step(DT, {u.prompt["key"]: true})
+	check(u.prompt.is_empty() and not u.alive(th) and u.prompt_hits == 1, "the right button did not finish it")
+	# Eddie is with them from here, and is never the one played
+	var eddie := {}
+	for m in u.party:
+		if m["id"] == "Eddie":
+			eddie = m
+	for i in 30:
+		u.step(DT, {})
+	check(not eddie.is_empty() and eddie["state"] != "away", "Eddie is not with them after the Iron Basin")
+	u.swap()
+	u.swap()
+	check(u.hero.kind in ["jack", "wang"], "the swap reached someone else")
+	# detention: seen if he moves while they look; the fight waits for the crawl; two locks; then eleven follow
+	u._enter_room(u.keys.find("N06"))
+	u.trans = {}
+	check(not u.crawl_done and u.foes.size() == 2, "detention does not start with the crawl")
+	while not u.looking():
+		u.step(DT, {})
+	u.step(DT, {"x": 1.0})
+	check(u.seen == 1 and u.hero.pos.x < 80.0, "moving while they looked was not seen")
+	u.trans = {}
+	for i in 60 * 5:
+		u.step(DT, {})
+	for f in u.foes:
+		check(f["state"] == "wait", "a guard came for him while he was under the walkway")
+	guard = 0
+	while not u.clear() and guard < 60 * 120:
+		u.step(DT, _under_bot(u))
+		guard += 1
+	check(u.crawl_done and u.clear() and u.seen == 1, "the crawl and the guards could not be got past")
+	var out := 0
+	for m in u.party:
+		out += int(m["state"] != "away")
+	check(out == 1, "someone is out of the cells before the lock is opened")
+	for i in 60 * 6:
+		u.step(DT, {"x": 1.0})
+	check(u.room["key"] == "N06", "he left detention with the cells shut")
+	guard = 0
+	while u.room["key"] == "N06" and guard < 60 * 60:
+		u.step(DT, _under_bot(u))
+		guard += 1
+	out = 0
+	for m in u.party:
+		out += int(m["state"] != "away")
+	check(u.freed.size() == 2 and out == 11 and u.say.has("lock_open") and u.say.has("gracie_free"), "the two locks did not let ten out to follow with Eddie: %d locks, %d following" % [u.freed.size(), out])
+	# Gracie is gone by the last room
+	u._enter_room(u.keys.find("E2"))
+	u.trans = {}
+	for i in 10:
+		u.step(DT, {})
+	for m in u.party:
+		if m["id"] == "Gracie":
+			check(m["state"] == "away" and u.say.has("gracie_grabbed"), "Gracie is still with them at the end")
+	return "flood, hanging figures, drowning, stills, Thunder's moment, Eddie, the crawl, two locks, ten followers, Gracie taken"
 
 
 ## Random buttons underground: nothing leaves the room, goes through the lane, or breaks.

@@ -90,16 +90,38 @@ var hint := ""                # what pressing up would do here
 var whiffs := 0               # big punches that missed
 var accidental := 0           # ...and floored him anyway
 var rng := RandomNumberGenerator.new()
+var plain := false
+var extra: Dictionary = {}    # data/under_extra.json: what the agreed plan adds to the rooms
+var air := 1.0                # 1 full, 0 drowned; only runs down under water
+var drowned := 0
+var hangers: Array = []       # what hangs in the water to be swum round or knocked aside: {pos, up}
+var tangled := 0.0
+var punch_t := 0.0
+var prompt: Dictionary = {}   # the reflex moment: {key, t, window, boss, stage, stages}
+var prompt_misses := 0
+var prompt_hits := 0
+var cut: Array = []           # stills with a line each, shown before the story picks up elsewhere
+var auto_cut := true          # nobody is watching (tests): stills are skipped
+var say: Array = []           # talk for the screen to put up
+var said := {}
+var crawl_done := false
+var seen := 0
+var freed := {}               # which locks have been opened, by what they free
 
 
-static func open(chapter_name: String, difficulty := "med", hero_kind := "jack") -> UnderLogic:
+## plain: the rooms as first built, without what data/under_extra.json adds (the tests of the moves use it).
+static func open(chapter_name: String, difficulty := "med", hero_kind := "jack", plain := false) -> UnderLogic:
 	var u := UnderLogic.new()
+	u.plain = plain
 	u.setup((load("res://data/underworld.json") as JSON).data, chapter_name, difficulty, hero_kind)
 	return u
 
 
 func setup(all: Dictionary, chapter_name: String, difficulty: String, hero_kind: String) -> void:
 	data = all
+	extra = (load("res://data/under_extra.json") as JSON).data
+	if plain:
+		extra = {"air_seconds": 1e9, "flood_seconds": 1e9, "prompt_window": 0.75, "rooms": {}, "random_from": [], "bosses": {}, "party": {}, "chapters": {}}
 	chapter_id = chapter_name
 	chapter = all["chapters"][chapter_name]
 	keys = chapter["rooms"]
@@ -117,9 +139,11 @@ func setup(all: Dictionary, chapter_name: String, difficulty: String, hero_kind:
 		hps[k] = _full(k)
 	max_hp = _full(hero.kind)
 	hp = max_hp
-	for i in chapter["party"].size():
-		var pm: Dictionary = chapter["party"][i]
-		party.append({"id": pm["id"], "art": pm, "fights": pm["kind"] != "bride", "from_i": keys.find(pm["from"]) if pm.has("from") else 0,
+	var all_party: Array = chapter["party"] + extra["party"].get(chapter_name, [])
+	for i in all_party.size():
+		var pm: Dictionary = all_party[i]
+		party.append({"id": pm["id"], "art": pm, "fights": pm.get("fights", pm["kind"] != "bride"), "from_i": keys.find(pm["from"]) if pm.has("from") else 0,
+			"until_i": keys.find(pm["until"]) if pm.has("until") else 9999, "group": pm.get("group", ""),
 			"pos": Vector2.ZERO, "facing": 1, "state": "idle", "t": 0.0, "cool": 1.0 + i * 0.6, "slot": i})
 	_enter_room(0)
 	if chapter.has("arrive"):
@@ -166,8 +190,22 @@ func exit_x() -> float:
 
 func _enter_room(i: int) -> void:
 	room_i = i
-	room = data["rooms"][keys[i]]
+	room = data["rooms"][keys[i]].duplicate()
+	room.merge(extra["rooms"].get(keys[i], {}), true)
 	room_t = 0.0
+	crawl_done = not room.has("crawl")
+	tangled = 0.0
+	prompt = {}
+	if room.has("say_in") and not said.has(room["key"]):
+		said[room["key"]] = true
+		say.append(room["say_in"])
+	# What hangs in the water is somewhere else every time. There is always a way round each one.
+	hangers = []
+	var top := float(room["swim_top"])
+	for n in int(room.get("hanging", 0)):
+		var count := int(room["hanging"])
+		var hx := lerpf(150.0, width() - 190.0, (n + 0.5) / count) + rng.randf_range(-18.0, 18.0)
+		hangers.append({"pos": Vector2(hx, rng.randf_range(top + 70.0, floor_y - 40.0)), "up": true})
 	hint = ""
 	var on_land := float(room["swim_top"]) <= 0.0
 	for f in [hero, partner]:
@@ -194,8 +232,11 @@ func _enter_room(i: int) -> void:
 		for b in data["bosses"]:
 			if b["room"] == room["key"]:
 				boss = _foe(b, true)
+				boss["rule"] = extra["bosses"].get("%s@%s" % [b["id"], room["key"]], {})
 				foes.append(boss)
 		waiting = room["foes"].duplicate()
+		for n in rng.randi_range(0, int(room.get("random_foes", 0))):
+			waiting.append(extra["random_from"][rng.randi_range(0, extra["random_from"].size() - 1)])
 		while foes.size() < 3 and not waiting.is_empty():
 			foes.append(_foe(data["foe_types"][waiting.pop_front()], false))
 	had_foes = not foes.is_empty()
@@ -272,8 +313,25 @@ func _on_ledge(p: Vector2) -> bool:
 func step(delta: float, inp: Dictionary) -> String:
 	safe_t = maxf(0.0, safe_t - delta)
 	room_t += delta
+	punch_t = maxf(0.0, punch_t - delta)
+	if not cut.is_empty():
+		if auto_cut:
+			cut = []
+			_after_cut()
+		return ""
 	if not trans.is_empty():
-		return _step_trans(delta)
+		return _step_trans(delta, inp)
+	if not prompt.is_empty():
+		_step_prompt(delta, inp)
+		return ""
+	var wet := float(room["swim_top"]) > 0.0
+	if wet:
+		air -= delta / float(extra["air_seconds"])
+		if air <= 0.0:
+			_drown()
+			return ""
+	else:
+		air = 1.0
 	if hero.state == "down":
 		hero.t += delta
 		hero.vel.x = 0.0
@@ -287,8 +345,14 @@ func step(delta: float, inp: Dictionary) -> String:
 		return ""
 	if inp.get("swap", false):
 		swap()
-	_step_fighter(hero, inp, delta)
-	_step_fighter(partner, _partner_input(), delta)
+	if not crawl_done:
+		_step_crawl(delta, inp)
+	elif tangled > 0.0:
+		tangled -= delta
+	else:
+		_step_fighter(hero, inp, delta)
+		_step_hangers(inp)
+	_step_fighter(partner, _partner_input() if crawl_done else {}, delta)
 	for m in party:
 		_step_member(m, delta)
 	for b in foes:
@@ -297,6 +361,122 @@ func step(delta: float, inp: Dictionary) -> String:
 		defeated[room["key"]] = true
 		hp = mini(max_hp, hp + 2)   # a breath once the room is won
 	return _ways_out(inp)
+
+
+# ---------- air, and what hangs in the water ----------
+
+func _drown() -> void:
+	drowned += 1
+	air = 1.0
+	var flooded: bool = room_i > 0 and data["rooms"][keys[room_i - 1]]["exit"].get("floods", false)
+	_enter_room(room_i)
+	if flooded:
+		# John: out of air starts again "from the lift stalling".
+		var ex: Dictionary = data["rooms"][keys[room_i - 1]]["exit"]
+		trans = {"phase": "ride", "kind": "lift", "t": 0.0, "dur": _ride_time(ex), "going": ex.get("going", "down"),
+			"floods": true, "inside": ex.get("inside", []), "start": true, "from": 0.5}
+		trans["t"] = trans["dur"] * 0.5
+	else:
+		_come_in()
+
+
+func _ride_time(ex: Dictionary) -> float:
+	if not ex.get("floods", false):
+		return RIDE
+	return RIDE * 1.6 if plain else RIDE + float(extra["flood_seconds"]) * 2.0
+
+
+func _step_hangers(inp: Dictionary) -> void:
+	for h in hangers:
+		if not h["up"]:
+			continue
+		var d: float = h["pos"].distance_to(hero.pos + Vector2(0, -20.0))
+		if inp.get("action", false) and d < 80.0:
+			# knocked out of the way; it costs a breath
+			h["up"] = false
+			punch_t = 0.25
+			air -= 0.04
+		elif d < 34.0:
+			h["up"] = false
+			tangled = 0.8
+			air -= 0.08
+
+
+# ---------- under the walkway ----------
+
+## Are the guards looking down just now? And are they about to?
+func looking() -> bool:
+	var c: Dictionary = room["crawl"]
+	return fmod(room_t, float(c["every"])) >= float(c["every"]) - float(c["look"])
+
+
+func about_to_look() -> bool:
+	var c: Dictionary = room["crawl"]
+	return not looking() and fmod(room_t, float(c["every"])) >= float(c["every"]) - float(c["look"]) - 0.7
+
+
+func _step_crawl(delta: float, inp: Dictionary) -> void:
+	var c: Dictionary = room["crawl"]
+	var x: float = inp.get("x", 0.0)
+	hero.go("climb")
+	hero.pos.y = float(c["y"])
+	hero.vel = Vector2.ZERO
+	if x != 0.0:
+		if looking():
+			seen += 1
+			_enter_room(room_i)
+			_come_in()
+			return
+		hero.facing = 1 if x > 0.0 else -1
+		hero.pos.x = clampf(hero.pos.x + x * float(c["speed"]) * delta, 24.0, width() - 24.0)
+		hero.t += delta
+	if hero.pos.x * flow() >= float(c["to"]) * flow():
+		crawl_done = true
+		hero.go("jump")
+
+
+# ---------- the reflex moment ----------
+
+const PROMPT_KEYS := ["action", "jump", "alt"]
+
+func _start_prompt(b: Dictionary, stage := 0) -> void:
+	prompt = {"key": PROMPT_KEYS[rng.randi_range(0, 2)], "t": 0.0, "window": float(extra["prompt_window"]), "boss": b,
+		"stage": stage, "stages": int(b["rule"].get("prompts", 1))}
+
+
+func _step_prompt(delta: float, inp: Dictionary) -> void:
+	prompt["t"] += delta
+	var right: bool = inp.get(prompt["key"], false)
+	var wrong := false
+	for k in PROMPT_KEYS:
+		wrong = wrong or (k != prompt["key"] and inp.get(k, false))
+	if right:
+		prompt_tap()
+	elif wrong or prompt["t"] >= prompt["window"]:
+		# Missed: he gets a quarter of his health back and the fight goes on.
+		var b: Dictionary = prompt["boss"]
+		prompt_misses += 1
+		b["hp"] = mini(b["max_hp"], _threshold(b) + int(ceil(b["max_hp"] / 4.0)))
+		prompt = {}
+
+
+## The moment was met (the right button, or a tap on the big one on a touch screen).
+func prompt_tap() -> void:
+	if prompt.is_empty():
+		return
+	var b: Dictionary = prompt["boss"]
+	prompt_hits += 1
+	if prompt["stage"] + 1 < prompt["stages"]:
+		_start_prompt(b, prompt["stage"] + 1)
+		return
+	prompt = {}
+	_kill(b)
+
+
+func _threshold(b: Dictionary) -> int:
+	if not b.has("rule"):
+		return 0
+	return int(b["max_hp"] / 2) if b["rule"].get("mode", "") == "half" else 0
 
 
 # ---------- Jack and Wang ----------
@@ -417,8 +597,23 @@ func _strike(f: Fighter) -> void:
 func _hit(b: Dictionary, damage: int) -> void:
 	b["hp"] -= damage
 	b["flash"] = 0.15
+	if b["boss"] and not b.get("rule", {}).is_empty():
+		# John: "injure the boss half way then special moment that prompts a button push reflex".
+		if b["hp"] <= _threshold(b):
+			b["hp"] = _threshold(b)
+			if prompt.is_empty():
+				_start_prompt(b)
+		return
 	if b["hp"] <= 0:
-		b["hp"] = 0
+		_kill(b)
+	elif not b["boss"]:
+		b["state"] = "hurt"     # an ordinary man is stopped by a hit; the named ones are not
+		b["t"] = 0.0
+
+
+func _kill(b: Dictionary) -> void:
+	if true:
+		b["hp"] = 0 if _threshold(b) == 0 else b["hp"]
 		b["state"] = "dying"
 		b["t"] = 0.0
 		if b["def"].has("finisher"):
@@ -427,9 +622,6 @@ func _hit(b: Dictionary, damage: int) -> void:
 			if jack.state != "down":
 				jack.facing = 1 if b["pos"].x >= jack.pos.x else -1
 				_attack(jack, {"clip": b["def"]["finisher"], "time": 0.6, "from": 9.0, "to": 9.0, "reach": 0.0, "damage": 0})
-	elif not b["boss"]:
-		b["state"] = "hurt"     # an ordinary man is stopped by a hit; the named ones are not
-		b["t"] = 0.0
 
 
 func _fall(f: Fighter, delta: float) -> void:
@@ -489,8 +681,8 @@ func _step_member(m: Dictionary, delta: float) -> void:
 	m["t"] += delta
 	m["cool"] = maxf(0.0, m["cool"] - delta)
 	var slot: int = m["slot"]
-	if room_i < m["from_i"]:
-		m["state"] = "away"     # not with the party yet
+	if room_i < m["from_i"] or room_i >= m["until_i"] or (m["group"] != "" and not freed.has(m["group"])):
+		m["state"] = "away"     # not with the party yet, or not any more, or still locked in
 		return
 	if room["potion"] and m["id"] == "Egg_Shen":
 		m["pos"] = Vector2(width() * 0.5, floor_y)
@@ -510,6 +702,7 @@ func _step_member(m: Dictionary, delta: float) -> void:
 			m["pos"] += to.normalized() * SWIM_SPEED * delta
 			m["facing"] = 1 if to.x >= 0.0 else -1
 		m["pos"].y = clampf(m["pos"].y, float(room["swim_top"]) + 40.0 * scale, floor_y)
+		m["pos"].x = clampf(m["pos"].x, 24.0, width() - 24.0)
 		return
 	m["pos"].y = floor_y
 	if m["state"] == "special":
@@ -564,7 +757,7 @@ func _step_foe(b: Dictionary, delta: float) -> void:
 			var men := not waiting.is_empty()
 			for o in foes:
 				men = men or (not o["boss"] and alive(o))
-			if b["boss"] and men:
+			if (b["boss"] and men) or not crawl_done:
 				pass
 			elif absf(hero.pos.x - entry_x()) > 60.0 or room_t > 1.5:
 				b["state"] = "walk"
@@ -638,15 +831,30 @@ func _ways_out(inp: Dictionary) -> String:
 		hint = "↑  %s — back up" % room["entry"].get("label", "Way up")
 		if up:
 			return "back"
-	if not clear():
+	if not clear() and not (room.get("pass", false) and boss.is_empty()):
 		return ""
+	for l in room.get("locks", []):
+		if not freed.has(l["frees"]):
+			# every lock in the room has to be opened before anyone leaves
+			if grounded and absf(hero.pos.x - float(l["x"])) < 30.0 and not hero.busy():
+				hint = "↑  %s" % l["label"]
+				if up:
+					freed[l["frees"]] = true
+					say.append(l["say"])
+					for m in party:
+						if m["group"] == l["frees"]:
+							m["pos"] = Vector2(float(l["x"]), floor_y)
+			else:
+				hint = "→  %s" % l["label"] if float(l["x"]) > hero.pos.x else "←  %s" % l["label"]
+			return ""
 	match ex["kind"]:
 		"edge":
 			var at_end: bool = hero.pos.x <= 26.0 if room["west"] else hero.pos.x >= width() - 26.0
 			if at_end and x * flow() > 0.0:
 				_leave()
 		"swim_up":
-			if hero.state == "swim" and hero.pos.y <= float(room["swim_top"]) + 40.0 * scale + 1.0:
+			if hero.state == "swim" and hero.pos.y <= float(room["swim_top"]) + 40.0 * scale + 1.0 \
+					and (not room.has("exit_x") or absf(hero.pos.x - float(room["exit_x"])) < 60.0):
 				hint = "↑  %s" % ex.get("label", "Up")
 				if up:
 					_leave()
@@ -670,6 +878,20 @@ func _leave() -> void:
 		partner.pos.x = hero.pos.x
 
 
+func cut_next() -> void:
+	if cut.is_empty():
+		return
+	cut.pop_front()
+	if cut.is_empty():
+		_after_cut()
+
+
+func _after_cut() -> void:
+	var to := keys.find(room.get("skip_to", ""))
+	_enter_room(to if to >= 0 else room_i + 1)
+	_come_in()
+
+
 func _come_in() -> void:
 	var kind: String = room["entry"]["kind"]
 	trans = {"phase": "in", "kind": kind, "t": 0.0, "dur": 0.9 if kind == "rope" else 0.3}
@@ -678,7 +900,7 @@ func _come_in() -> void:
 			f.go("climb")
 
 
-func _step_trans(delta: float) -> String:
+func _step_trans(delta: float, inp: Dictionary = {}) -> String:
 	trans["t"] += delta
 	var done: bool = trans["t"] >= trans["dur"]
 	match trans["phase"]:
@@ -692,16 +914,36 @@ func _step_trans(delta: float) -> String:
 					return "end"
 				if trans["kind"] == "lift":
 					var ex: Dictionary = room["exit"]
-					trans = {"phase": "ride", "kind": "lift", "t": 0.0, "dur": RIDE * (1.6 if ex.get("floods", false) else 1.0), "going": trans["going"],
+					trans = {"phase": "ride", "kind": "lift", "t": 0.0, "dur": _ride_time(ex), "going": trans["going"],
 						"floods": ex.get("floods", false), "inside": ex.get("inside", [])}
 					for f in [hero, partner]:
 						f.go("idle")
+				elif room.has("cut_out"):
+					# The story is told in stills from here, and picks up in another room.
+					cut = room["cut_out"].duplicate()
+					trans = {}
 				else:
 					_enter_room(room_i + 1)
 					_come_in()
 		"ride":
+			if trans.get("floods", false) and trans["t"] >= trans["dur"] * 0.5:
+				# John: "while the elevator is flooding you should have to stay above to get air".
+				var up: bool = inp.get("y", 0.0) < 0.0 or inp.get("jump_held", false)
+				trans["up"] = up
+				if not up:
+					air -= delta / float(extra["flood_seconds"])
+					if air <= 0.0:
+						drowned += 1
+						air = 1.0
+						trans["t"] = trans["dur"] * 0.5
+						return ""
 			hero.pos = Vector2(330.0, floor_y)
 			partner.pos = Vector2(440.0, floor_y)
+			if trans.get("floods", false) and trans["t"] >= trans["dur"] * 0.5:
+				# up at the air gap while he holds up; he sinks when he lets go
+				partner.pos.y -= 170.0
+				if trans.get("up", false):
+					hero.pos.y -= 170.0
 			hero.facing = 1
 			partner.facing = -1
 			if done:

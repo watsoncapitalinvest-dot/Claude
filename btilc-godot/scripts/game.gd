@@ -223,6 +223,9 @@ func route_from(room_id: String, mark: int) -> String:
 
 func show_under(chapter_id: String, from_entrance: Dictionary) -> void:
 	under = UnderLogic.open(chapter_id, difficulty, hero)
+	under.auto_cut = false
+	if fake_input == null:
+		under.rng.randomize()     # John: "obstacles should be random"
 	under_from = from_entrance
 	var s := _swap("res://scripts/under.gd")
 	main.add_child(s)
@@ -236,7 +239,13 @@ func leave_under(how: String) -> void:
 		show_interior(under_from, int(chapter["from_mark"]))
 	else:
 		done[under.chapter_id] = true
-		show_interior(world.entrance(chapter["ends"]["room"]), int(chapter["ends"]["mark"]))
+		var more: Dictionary = under.extra["chapters"].get(under.chapter_id, {})
+		if more.get("ends_outside", false):
+			leave_interior(world.entrance(chapter["ends"]["room"]))
+		else:
+			show_interior(world.entrance(chapter["ends"]["room"]), int(chapter["ends"]["mark"]))
+		if more.has("say_end"):
+			say_more(more["say_end"])
 
 
 ## What the story is waiting for, shown on the map. Script order: the airport, then under the Wing Kong, then Egg's.

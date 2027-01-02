@@ -31,6 +31,13 @@ var boss_bar: ColorRect
 var black: ColorRect
 var water: ColorRect
 var lift_text: Label
+var air_back: ColorRect
+var air_bar: ColorRect
+var air_name: Label
+var prompt_box: Button
+var hanger_nodes: Array = []
+var name_tags: Array = []
+var cut_shown := ""
 
 
 func _ready() -> void:
@@ -49,7 +56,15 @@ func _ready() -> void:
 	for f in (load("res://swim/swim.json") as JSON).data["frames"]:
 		swim_ms.append(f["ms"])
 	for m in logic.party:
-		members.append(_sheet_sprite(3))
+		var ms := _sheet_sprite(3)
+		members.append(ms)
+		if m["art"]["kind"] == "standin" and m["art"]["name"] != "":
+			# nobody has drawn this one: a green Jack with the name over his head
+			var tag := Label.new()
+			tag.text = m["art"]["name"]
+			tag.add_theme_font_size_override("font_size", 16)
+			tag.position = Vector2(-26, -150)
+			ms.add_child(tag)
 	actors[logic.partner.kind] = _actor(logic.partner, 5)
 	actors[logic.hero.kind] = _actor(logic.hero, 5)
 
@@ -90,7 +105,27 @@ func _ready() -> void:
 	boss_bar.color = Color("c20f16")
 	boss_bar.position = Vector2(620, 524)
 	ui.add_child(boss_bar)
+	air_name = _label(ui, Vector2(16, 64), 14)
+	air_name.text = "AIR"
+	air_back = ColorRect.new()
+	air_back.color = Color(0, 0, 0, 0.7)
+	air_back.position = Vector2(54, 68)
+	air_back.size = Vector2(204, 12)
+	ui.add_child(air_back)
+	air_bar = ColorRect.new()
+	air_bar.color = Color("0e8ab5")
+	air_bar.position = Vector2(56, 70)
+	ui.add_child(air_bar)
 	ui.add_child(TouchControls.new())
+	# The reflex moment: one big button in the middle. A tap on it counts as the right press.
+	prompt_box = Button.new()
+	prompt_box.position = Vector2(330, 170)
+	prompt_box.size = Vector2(300, 140)
+	prompt_box.add_theme_font_size_override("font_size", 54)
+	prompt_box.focus_mode = Control.FOCUS_NONE
+	prompt_box.pressed.connect(func() -> void: logic.prompt_tap())
+	prompt_box.visible = false
+	ui.add_child(prompt_box)
 	_sync(0.0)
 
 
@@ -129,7 +164,21 @@ func _actor(f: UnderLogic.Fighter, z: int) -> Dictionary:
 
 
 func _physics_process(delta: float) -> void:
+	if not logic.cut.is_empty():
+		# a still and a line; when the line has been read, the next
+		var c: Dictionary = logic.cut[0]
+		var tag := "%s/%d" % [c["room"], logic.cut.size()]
+		Game.read_input()
+		if cut_shown != tag:
+			cut_shown = tag
+			Game.say(c["say"])
+		elif Game.talk.is_empty():
+			logic.cut_next()
+		_sync(delta)
+		return
 	var r := logic.step(delta, Game.read_input())
+	while not logic.say.is_empty():
+		Game.say_more(logic.say.pop_front())
 	if r != "":
 		Game.leave_under(r)
 		return
@@ -398,6 +447,9 @@ func _sync(delta: float) -> void:
 		s.visible = m["state"] != "away"
 		if m["state"] == "away":
 			pass
+		elif a["kind"] == "standin":
+			_place_side(s, "res://round2/Heroes/Jack_Additions/", 1 + int(clock * 8.0) % 4 if moving else 0, m["facing"], m["pos"])
+			s.modulate = Color(0.1, 1.0, 0.2)
 		elif m["state"] == "potion":
 			# the Priority 2 Egg: potion is cells 7 to 10
 			_place_side(s, "res://film/Allies/Egg_Shen/", 7 + int(clock * 3.0) % 4, m["facing"], m["pos"])
@@ -476,8 +528,56 @@ func _sync(delta: float) -> void:
 		water.position = ORIGIN + Vector2(0, 512.0 - rise)
 		water.size = Vector2(768, rise)
 
+	# what hangs in the water: nobody has drawn them, so they are green Jacks upside down
+	while hanger_nodes.size() < logic.hangers.size():
+		var hs := _sheet_sprite(3)
+		hs.texture = load("res://round2/Heroes/Jack_Additions/side_R.png")
+		hs.region_rect = Rect2(0, 0, 128, 128)
+		hs.flip_v = true
+		hs.modulate = Color(0.1, 1.0, 0.2)
+		hanger_nodes.append(hs)
+	for i in hanger_nodes.size():
+		hanger_nodes[i].visible = i < logic.hangers.size() and logic.hangers[i]["up"] and not riding and logic.cut.is_empty()
+		if i < logic.hangers.size():
+			hanger_nodes[i].position = logic.hangers[i]["pos"] + Vector2(sin(clock * 1.5 + i) * 4.0, 40.0)
+	var wet: bool = float(logic.room["swim_top"]) > 0.0 or (riding and logic.trans.get("floods", false) and k >= 0.5)
+	air_name.visible = wet
+	air_back.visible = wet
+	air_bar.visible = wet
+	air_bar.size = Vector2(200.0 * clampf(logic.air, 0.0, 1.0), 8)
+	air_bar.color = Color("c20f16") if logic.air < 0.3 else Color("0e8ab5")
+	prompt_box.visible = not logic.prompt.is_empty()
+	if prompt_box.visible:
+		var names := {"action": "Z", "jump": "JUMP", "alt": "X"}
+		prompt_box.text = names[logic.prompt["key"]]
+		prompt_box.modulate = Color(1, 1, 1, 0.6 + 0.4 * sin(clock * 30.0))
+	if not logic.cut.is_empty():
+		# a still: the room it happened in, and nobody standing about
+		var cr: Dictionary = logic.data["rooms"][logic.cut[0]["room"]]
+		art.visible = cr["art"] != ""
+		if art.visible:
+			art.texture = load("res://" + cr["art"])
+			art.region_rect = Rect2(cr["x"], 0, 768, 512)
+		stage.position = ORIGIN
+		black.color.a = 0.0
+		for n in members + extras + foe_sprites:
+			n.visible = false
+		for key in actors:
+			for part in ["anim", "body", "strip", "swim"]:
+				if actors[key][part] != null:
+					actors[key][part].visible = false
 	title.text = "Lift" if riding else "%s  %s" % [logic.room["key"], logic.room["title"]]
+	if not logic.cut.is_empty():
+		title.text = String(logic.data["rooms"][logic.cut[0]["room"]]["title"])
 	hint.text = "" if logic.in_transition() else logic.hint
+	if riding and logic.trans.get("floods", false) and k >= 0.5:
+		hint.text = "HOLD UP to stay in the air"
+	elif not logic.crawl_done and not logic.in_transition():
+		hint.text = "THEY'RE LOOKING — DON'T MOVE" if logic.looking() else ("they're about to look..." if logic.about_to_look() else "cross under the walkway  →")
+	elif logic.tangled > 0.0:
+		hint.text = "tangled!"
+	elif not logic.hangers.is_empty() and float(logic.room["swim_top"]) > 0.0:
+		hint.text = "swim round them, or Z to knock one aside"
 	var luck := ""
 	if logic.hero.kind == "jack" and logic.whiffs > 0:
 		luck = "     missed %d, %d by accident" % [logic.whiffs, logic.accidental]

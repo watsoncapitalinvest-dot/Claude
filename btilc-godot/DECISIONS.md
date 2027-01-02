@@ -140,8 +140,24 @@ Who stands where and what they say is `data/scenes.json` and `story/lines.txt`. 
 - **Stand-ins:** Eddie, Chu, Margo, the waiter, the madam and the girls are green Jacks. The Storms walk in rather than coming through the roof.
 - The old side-on White Tiger chapter is removed.
 
+## Under the Wing Kong, first trip, to the agreed plan
+Everything the plan adds is in `data/under_extra.json`, so it can be changed without touching the rooms.
+
+- **Air.** A blue bar in any room with water. Eighteen seconds. Empty, and the room starts again — the flooded chamber starts again from the lift stalling.
+- **The lift.** It stalls and fills. Hold up (or jump) to stay at the air gap; let go and the air goes in three seconds.
+- **The race.** Seven hanging figures between you and the grate on the far side, somewhere different every time, never walling the water off. Swim into one: tangled for most of a second and a breath lost. Z knocks one aside and costs half as much.
+- **The capture** is four stills with a line each, shown over existing room paintings. The rooms between the grate and the Iron Basin are no longer walked.
+- **Thunder in the Iron Basin.** To half health, then the reflex moment: one of Z, X or JUMP, three quarters of a second, everything stops. Right: he is shut in. Wrong or late: he gets a quarter of his health back.
+- **Every boss** now ends on a reflex moment: Thunder here at half; Rain, Lo Pan (two in a row), Thunder and Lightning in the second descent at nothing left. On a touch screen the button is in the middle of the screen and a tap on it counts.
+- **Eddie** joins in the Iron Basin, fights a man of his own now and then, and is never played.
+- **The way to detention:** two men in the first passage and three at the doorway by the lift are fixed. The rooms between have nought to two or three men at random and can be run through.
+- **Detention.** Jack crosses under the walkway. The guards look down every three seconds or so, with a warning; move while they look and it starts again. Then the two guards. Then the main lock (eight girls and Margo come out) and Gracie's cell. Nobody leaves until both are open.
+- **Gracie** is gone from the last room, with a line saying so. The chapter ends outside receiving with a line about Egg's bus.
+- **Mine:** every number above, which rooms are fixed and which random, where the locks are, all the lines.
+- **Not done from the plan:** guns are out as agreed; the "seven at the storeroom door" is as first built; the bath and pipe are as first built but now on the air bar; Egg's bus is a line of talk, not a thing you see; followers can't be hurt.
+
 ## Still the interim versions
-- Under the Wing Kong and the second descent are still as first built. The plan agreed in chat for them (air, the lift race, the capture, detention, three stars, prompts) is not built yet.
+- The second descent is as first built, plus the reflex moment on each boss. Three playable stars with revive, the edge battles, the creature, the statue corridor, the eye, the potion boost, Egg's duel, the timed run, the security fight, driving out through the wall, the pier and the closing scene are not built yet.
 
 ## Not built, and why
 - Any dialogue, the ending, the wheelchairs, guns, creatures.
