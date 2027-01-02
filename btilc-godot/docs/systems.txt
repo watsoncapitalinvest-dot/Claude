@@ -1,0 +1,54 @@
+SYSTEMS YOU SWITCH ON FROM THE DATA FILES
+
+None of these is switched on anywhere in the game as shipped. Each is a block you add to a data file.
+Room names are the keys in data/underworld.json (G1, H4, WH and so on). Chapter names are wing_kong and rescue.
+Talk keys are the [names] in story/lines.txt.
+
+All of the underground ones go in data/under_extra.json.
+
+1. A THIRD PLAYABLE FIGHTER, WITH REVIVE
+   "stars": {"rescue": [{"name": "Name", "member": "Egg_Shen"}]}
+   member is the id of someone already in that chapter's party, whose sheet is then used. Leave it out and he is a
+   labelled green stand-in. Swap goes round all three. When the one you play goes down, control passes to the next
+   one standing. Stand over a fallen one and hold DOWN two seconds: he is up at half health. All three down: the
+   room starts again. He has a quick punch (Z) and a long-reach strong attack (X).
+
+2. EDGE BATTLES
+   "edge": {"rescue": true}
+   While a room is being fought, the rest of the party go to the sides and swing there. For show only.
+
+3. A ROOM TO HIDE IN
+   in "rooms":  "G2": {"hide": {"every": 3.0, "look": 1.0, "gaps": [200, 400, 600]}}
+   Every 3 seconds they look for 1. Be standing in a gap (x positions across the room) or the room starts again.
+   The others hide on their own.
+
+4. A ROOM ON A CLOCK
+   in "rooms":  "G4": {"timed": 6.0, "hurdles": [300, 500]}
+   Seconds to get out. hurdles are things on the floor that have to be jumped.
+
+5. A BOOST
+   "boost": {"rescue": {"from": "I3", "not": ["jack"], "hit": 1.5, "jump": 1.22}}
+   From that room on, everyone played except the ones listed hits that much harder and jumps that much higher.
+
+6. REFLEX MOMENTS THAT ARE NOT A BOSS
+   "moments": {"name": {"as": "jack", "must": false,
+                        "hit":  {"flag": "word", "say": "talk_key", "away": "third", "until": "K2"},
+                        "miss": {"say": "talk_key"}}}
+   in "rooms":  "H1": {"prompt_in": ["name"]}        the room opens with it
+                "H4": {"fewer_if": {"word": 2}}      two fewer men here if that flag was set
+   as: control goes to that fighter first (jack, wang or third). must: it comes again until it is met.
+   away / until: that fighter leaves, and is back in the room named.
+
+7. WHO IS THERE
+   "absent": {"rescue": {"wang": ["WH", "K2"]}}      that fighter is away from the first room up to the second
+   "solo":   {"rescue": ["J3", "K2"]}                 no party in those rooms
+
+8. A DRIVE OUT (data/street.json)
+   "drive_out": {"when": "rescue", "sets": "rammed", "from": "U15", "ram": "X05", "secs": 1.2,
+                 "say_start": "talk_key", "say_end": "talk_key"}
+   when: the flag that starts it (a finished chapter's name works). The truck appears on the road outside the
+   entrance "from" with you in it, holds still for secs, then is yours. A car waits on the road by entrance "ram".
+   Drive into it and the flag in "sets" is set.
+
+Already there from before and set the same way: air, the flooding lift, hanging things in water, stills,
+the crawl, locks, random men, and the reflex moment that ends a boss.

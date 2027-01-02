@@ -183,7 +183,7 @@ func _stand(f: Sprite2D, at: Vector2, heading: int, walking: bool, tint := Color
 
 
 func _sync_street() -> void:
-	car.visible = street.phase in ["ready", "chase"] and not street.car_gone
+	car.visible = street.phase in ["ready", "chase", "breakout", "ram"] and not street.car_gone
 	car.position = street.car
 	car.rotation = WorldLogic.DIRS[street.car_dir].angle() + PI / 2.0
 	car.get_child(1).rotation = -car.rotation

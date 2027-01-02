@@ -156,6 +156,9 @@ Everything the plan adds is in `data/under_extra.json`, so it can be changed wit
 - **Mine:** every number above, which rooms are fixed and which random, where the locks are, all the lines.
 - **Not done from the plan:** guns are out as agreed; the "seven at the storeroom door" is as first built; the bath and pipe are as first built but now on the air bar; Egg's bus is a line of talk, not a thing you see; followers can't be hurt.
 
+## Systems switched on from data
+Built as systems only, with no scene of mine using them: a third playable fighter with revive, edge battles, a room to hide in, a room on a clock, a boost, reflex moments that are not a boss, who is present, and a drive out on the street map. How to switch each on is in `docs/systems.txt`. Every number in them is mine. None is on in the game as built.
+
 ## Still the interim versions
 - The second descent is as first built, plus the reflex moment on each boss. Three playable stars with revive, the edge battles, the creature, the statue corridor, the eye, the potion boost, Egg's duel, the timed run, the security fight, driving out through the wall, the pier and the closing scene are not built yet.
 

@@ -65,8 +65,8 @@ func _ready() -> void:
 			tag.add_theme_font_size_override("font_size", 16)
 			tag.position = Vector2(-26, -150)
 			ms.add_child(tag)
-	actors[logic.partner.kind] = _actor(logic.partner, 5)
-	actors[logic.hero.kind] = _actor(logic.hero, 5)
+	for f in [logic.stars[1], logic.stars[0]]:
+		actors[f.kind] = _actor(f, 5)
 
 	var ui := CanvasLayer.new()
 	add_child(ui)
@@ -364,6 +364,23 @@ func _new_room() -> void:
 		e.queue_free()
 	extras = []
 	duel = {}
+	# plain markers until there is art: boxes to jump, and the gaps to hide in
+	for hx in logic.room.get("hurdles", []):
+		var box := ColorRect.new()
+		box.color = Color(0.45, 0.3, 0.15)
+		box.size = Vector2(30, 40)
+		box.position = Vector2(float(hx) - 15.0, logic.floor_y - 40.0)
+		box.z_index = 4
+		stage.add_child(box)
+		extras.append(box)
+	for gx in logic.room.get("hide", {}).get("gaps", []):
+		var gap := ColorRect.new()
+		gap.color = Color(0, 0, 0, 0.55)
+		gap.size = Vector2(52, 150)
+		gap.position = Vector2(float(gx) - 26.0, logic.floor_y - 150.0)
+		gap.z_index = 1
+		stage.add_child(gap)
+		extras.append(gap)
 	people_sprites = []
 	for p in logic.people:
 		var s := _sheet_sprite(2)
@@ -437,14 +454,22 @@ func _sync(delta: float) -> void:
 	clock += delta
 	if shown_room != logic.room["key"]:
 		_new_room()
-	_draw_fighter(actors[logic.hero.kind], logic.hero, delta, logic.safe_t > 0.0 and int(logic.safe_t * 20.0) % 2 == 1)
-	_draw_fighter(actors[logic.partner.kind], logic.partner, delta, false)
+	var stars3: bool = logic.stars.size() > 2
+	var blink: bool = logic.safe_t > 0.0 and int(logic.safe_t * 20.0) % 2 == 1
+	for f in [logic.stars[0], logic.stars[1]]:
+		_draw_fighter(actors[f.kind], f, delta, blink and f == logic.hero)
+		if f.state == "away":
+			for part in ["anim", "body", "strip", "swim"]:
+				if actors[f.kind][part] != null:
+					actors[f.kind][part].visible = false
 	for i in members.size():
 		var m: Dictionary = logic.party[i]
 		var s: Sprite2D = members[i]
 		var a: Dictionary = m["art"]
 		var moving: bool = m["state"] == "run"
 		s.visible = m["state"] != "away"
+		if stars3 and m["id"] == logic.stars[2].def["member"] and logic.stars[2] == logic.hero:
+			s.visible = s.visible and not blink
 		if m["state"] == "away":
 			pass
 		elif a["kind"] == "standin":
@@ -576,6 +601,12 @@ func _sync(delta: float) -> void:
 		hint.text = "THEY'RE LOOKING — DON'T MOVE" if logic.looking() else ("they're about to look..." if logic.about_to_look() else "cross under the walkway  →")
 	elif logic.tangled > 0.0:
 		hint.text = "tangled!"
+	elif logic.room.has("hide") and not logic.in_transition():
+		hint.text = "THEY'RE LOOKING" if logic.looking() else ("about to look — get into a gap" if logic.about_to_look() else "move from gap to gap")
+	elif logic.room.has("timed") and not logic.in_transition():
+		hint.text = "%.1f" % maxf(0.0, float(logic.room["timed"]) - logic.room_t)
+	elif logic.fallen_near() != null:
+		hint.text = "HOLD DOWN to help %s up  %s" % [String(logic.fallen_near().def["name"]).split(" ")[0], "■".repeat(int(logic.revive_t * 4.0))]
 	elif not logic.hangers.is_empty() and float(logic.room["swim_top"]) > 0.0:
 		hint.text = "swim round them, or Z to knock one aside"
 	var luck := ""

@@ -16,7 +16,7 @@ var grid := PackedByteArray()       # where Jack's feet fit, on the coarse grid
 func _initialize() -> void:
 	wl = WorldLogic.load_default()
 	_build_grid()
-	for t in ["test_data", "test_walk_rules", "test_every_door", "test_rooms", "test_cast", "test_airport", "test_street", "test_talk_scenes", "test_under_data", "test_under_moves", "test_under_routes", "test_under_plan", "test_under_random", "test_truck", "test_drive_to_chinatown", "test_fifty_random_runs", "test_real_scenes"]:
+	for t in ["test_data", "test_walk_rules", "test_every_door", "test_rooms", "test_cast", "test_airport", "test_street", "test_drive_out", "test_talk_scenes", "test_under_data", "test_under_moves", "test_under_routes", "test_under_plan", "test_under_systems", "test_under_random", "test_truck", "test_drive_to_chinatown", "test_fifty_random_runs", "test_real_scenes"]:
 		var before := failures.size()
 		var t0 := Time.get_ticks_msec()
 		var note = await call(t)
@@ -530,6 +530,46 @@ func _drive(st: Street, path: Array, stop: Callable) -> int:
 	return ticks
 
 
+## A drive out, set from data: the truck comes out on its own with you in it, then there is a car to drive into.
+func test_drive_out():
+	wl.reset()
+	var done := {"alley": true}
+	var st := Street.open(wl, done, "med")
+	wl.place_at_entrance("U07")
+	for i in 30:
+		st.step(DT, {})
+	check(st.phase == "over" and st.car_gone, "a drive out began with nothing in the data asking for one")
+	st.cfg["drive_out"] = {"when": "ready_to_go", "sets": "rammed", "from": "U12", "ram": "X03", "secs": 1.0, "say_start": "go", "say_end": "stuck"}
+	for i in 30:
+		st.step(DT, {})
+	check(st.phase == "over", "it began before its flag was set")
+	done["ready_to_go"] = true
+	st.step(DT, {})
+	var from: Vector2 = wl.entrance("U12")["access_v"]
+	check(st.phase == "breakout" and wl.mode == "truck" and wl.truck.distance_to(from) < 330.0 and not st.car_gone, "the truck is not outside with him in it and a car to go for: %s, %d away" % [st.phase, wl.truck.distance_to(from)])
+	var at := wl.truck
+	for i in 30:
+		st.step(DT, {"x": 1.0})
+	check(wl.truck == at, "it could be driven before it was out")
+	for i in 40:
+		st.step(DT, {})
+	check(st.phase == "ram" and st.say.has("go"), "it never became his to drive")
+	var path := _truck_path(st.car, 20.0)
+	if not check(path.size() > 1, "no road from there to the car"):
+		return
+	var ticks := _drive(st, path, func() -> bool: return st.phase == "over")
+	for i in 120:
+		if st.phase == "over":
+			break
+		var d: Vector2 = st.car - wl.truck
+		st.step(DT, {"x": signf(d.x) if absf(d.x) > 4.0 else 0.0, "y": signf(d.y) if absf(d.y) > 4.0 else 0.0})
+	check(st.phase == "over" and done.has("rammed") and st.car_gone and st.say.has("stuck"), "driving into the car did nothing: %s" % st.phase)
+	for i in 30:
+		st.step(DT, {})
+	check(st.phase == "over", "it started again after it was done")
+	return "out on its own, then driven %d s to the car and into it" % (ticks / 60)
+
+
 func _street_bot(st: Street) -> Dictionary:
 	var b := st.brawl
 	if b != null and b.phase == "fight":
@@ -907,6 +947,8 @@ func test_under_data():
 			for a in t["attacks"]:
 				check(ResourceLoader.exists("res://%s/%s_%s.png" % [t["art"]["dir"], a["strip"], side]), "%s: no %s strip" % [id, a["strip"]])
 	for who in UnderLogic.HEROES:
+		if who == "third":
+			continue            # drawn through whichever party member the data names
 		var def: Dictionary = UnderLogic.HEROES[who]
 		var dir: String = root.get_node("Game").get_script().resource_path.get_base_dir().get_base_dir() + "/round2/Heroes/" + ("Jack_Additions" if who == "jack" else "Wang_Fedora") + "/"
 		var clips: Array = ["miss", "lucky"] if who == "jack" else []
@@ -1428,6 +1470,207 @@ func test_under_plan():
 		if m["id"] == "Gracie":
 			check(m["state"] == "away" and u.say.has("gracie_grabbed"), "Gracie is still with them at the end")
 	return "flood, hanging figures, drowning, stills, Thunder's moment, Eddie, the crawl, two locks, ten followers, Gracie taken"
+
+
+## The systems that are switched on from data, each on rules handed in here rather than on any room of the game.
+func test_under_systems():
+	var rules := {
+		"stars": {"rescue": [{"name": "Third"}]},
+		"edge": {"rescue": true},
+		"boost": {"rescue": {"from": "G3", "not": ["jack"], "hit": 2.0, "jump": 1.2}},
+		"solo": {"rescue": ["H3", "H4"]},
+		"absent": {"rescue": {"wang": ["H3", "H4"]}},
+		"moments": {
+			"a": {"as": "jack", "hit": {"flag": "thin", "say": "go"}, "miss": {"say": "stuck"}},
+			"b": {"must": true, "hit": {"away": "third", "until": "H3"}}},
+		"rooms": {
+			"G2": {"hide": {"every": 3.0, "look": 1.0, "gaps": [200, 400, 600]}},
+			"G4": {"timed": 6.0, "hurdles": [300, 500]},
+			"H1": {"prompt_in": ["a", "b"]},
+			"H4": {"fewer_if": {"thin": 1}}}}
+	var u := UnderLogic.open("rescue", "med", "jack", false, rules)
+	u.trans = {}
+	# three to play, round and round
+	check(u.stars.size() == 3 and u.stars[2].def["name"] == "Third", "no third fighter")
+	for i in 90:
+		u.step(DT, {})      # down the rope
+	var order: Array = [u.hero.kind]
+	for i in 3:
+		u.swap()
+		u.hero.rest = 0.0
+		for j in 40:
+			u.step(DT, {})
+		order.append(u.hero.kind)
+	check(order == ["jack", "wang", "third", "jack"], "swap does not go round the three: %s" % [order])
+	var drawn := 0
+	for m in u.party:
+		drawn += int(m["id"] == "Third" and m["pos"] == u.stars[2].pos)
+	check(drawn == 1, "the third fighter has nothing standing where he is")
+	# down: control goes to the next; hold down over him for two seconds and he is up at half
+	u._enter_room(u.keys.find("H3"))
+	check(u.stars[1].state == "away", "a fighter named absent is there")
+	u._enter_room(u.keys.find("H4"))
+	check(u.stars[1].state != "away" and u.foes.size() + u.waiting.size() == 2, "he did not come back, or the room thinned out unasked")
+	u._enter_room(u.keys.find("I1"))
+	u.trans = {}
+	u.hp = 1
+	u.safe_t = 0.0
+	u._hurt(5, 1)
+	var jack: UnderLogic.Fighter = u.stars[0]
+	for i in 60:
+		u.safe_t = 9.0
+		u.step(DT, {})
+	check(jack.state == "down" and u.hero != jack and u.jumps == 1, "going down did not hand control on")
+	for f in u.foes:
+		f["state"] = "gone"
+	u.hero.pos.x = jack.pos.x + 200.0
+	for i in 150:
+		u.step(DT, {"y": 1.0})
+	check(jack.state == "down", "he was helped up from across the room")
+	u.hero.pos.x = jack.pos.x
+	for i in 100:
+		u.step(DT, {"y": 1.0})
+	check(jack.state == "down" and u.fallen_near() == jack, "he was up in under two seconds")
+	for i in 30:
+		u.step(DT, {"y": 1.0})
+	check(jack.state != "down" and u.revived == 1 and u.hps["jack"] == int(ceil(u._full("jack") / 2.0)), "holding down over him did not bring him back at half")
+	# all three down: the room starts again with everyone whole
+	u.defeated.clear()
+	u._enter_room(u.keys.find("I1"))
+	u.trans = {}
+	for f in u.stars:
+		if f != u.hero:
+			f.state = "down"
+			u.hps[f.kind] = 0
+	u.hp = 1
+	u.safe_t = 0.0
+	u._hurt(5, 1)
+	for i in 150:
+		u.safe_t = 9.0
+		u.step(DT, {})
+	var whole := true
+	for f in u.stars:
+		whole = whole and f.up() and u.hps[f.kind] == u._full(f.kind)
+	check(whole and u.hp == u.max_hp and u.room["key"] == "I1", "all three down did not restart the room with everyone whole")
+	# edge battles: the rest stand at the sides swinging while the room is fought
+	u.trans = {}
+	var at_edge := 0
+	var fighters := 0
+	for i in 600:
+		u.safe_t = 9.0
+		for f in u.foes:
+			f["hp"] = 100000       # the ones you play would win it before it could be looked at
+		u.step(DT, {"x": float(u.flow())} if i < 60 else {})
+	for m in u.party:
+		if m["fights"] and m["state"] != "away" and m["id"] != "Third":
+			fighters += 1
+			at_edge += int(m["edge"] and (m["pos"].x < 240.0 or m["pos"].x > u.width() - 240.0))
+	check(u.room["key"] == "I1" and fighters >= 4 and at_edge == fighters, "%d of %d fighters were at the edges" % [at_edge, fighters])
+	# the boost: not Jack; harder hits and a higher jump
+	var tops := {}
+	for who in ["jack", "wang"]:
+		for key in ["G1", "G3"]:
+			var v := UnderLogic.open("rescue", "med", who, false, rules)
+			v._enter_room(v.keys.find(key))
+			v.trans = {}
+			v.step(DT, {"jump": true, "jump_held": true})
+			var top := 0.0
+			for i in 90:
+				v.step(DT, {"jump_held": true})
+				top = maxf(top, v.floor_y - v.hero.pos.y)
+			tops[who + key] = top
+	check(is_equal_approx(tops["jackG1"], tops["jackG3"]) and tops["wangG3"] > tops["wangG1"] * 1.3, "the boost on jumps: %s" % [tops])
+	# hiding: caught in the open when they look; safe in a gap
+	u = UnderLogic.open("rescue", "med", "jack", false, rules)
+	u._enter_room(u.keys.find("G2"))
+	u.trans = {}
+	for i in 60 * 3:
+		u.step(DT, {})
+	check(u.seen == 1, "standing in the open while they looked was not seen")
+	u.trans = {}
+	var guard := 0
+	while u.room["key"] == "G2" and guard < 60 * 60:
+		guard += 1
+		var to := -1.0
+		for g in u.room["hide"]["gaps"]:
+			if float(g) > u.hero.pos.x + 20.0 and to < 0.0:
+				to = float(g)
+		var safe: bool = not u.looking() and not u.about_to_look() and u.room_t > 0.2
+		var inp := {}
+		if u.in_transition():
+			inp = {}
+		elif u.hidden() and not safe:
+			inp = {}
+		elif to < 0.0:
+			inp = {"x": 1.0} if safe or not u.hidden() else {}
+		elif absf(to - u.hero.pos.x) > 6.0:
+			inp = {"x": signf(to - u.hero.pos.x)} if (safe or not u.hidden()) else {}
+		u.step(DT, inp)
+	check(u.room["key"] == "G3" and u.seen <= 3, "gap to gap did not get through: %s, seen %d" % [u.room["key"], u.seen])
+	# the clock: standing still runs it out; running and jumping the boxes beats it
+	u._enter_room(u.keys.find("G4"))
+	u.trans = {}
+	for i in 60 * 7:
+		u.step(DT, {})
+	check(u.timeouts == 1 and u.room["key"] == "G4", "the clock did not run out")
+	u.trans = {}
+	for i in 90:
+		u.step(DT, {"x": 1.0})
+	check(u.hero.pos.x < 300.0, "he walked through a box")
+	u._enter_room(u.keys.find("G4"))
+	u.trans = {}
+	guard = 0
+	while u.room["key"] == "G4" and guard < 60 * 10:
+		guard += 1
+		var near := false
+		for hx in u.room["hurdles"]:
+			near = near or (float(hx) - u.hero.pos.x > 0.0 and float(hx) - u.hero.pos.x < 70.0)
+		u.step(DT, {"x": 1.0, "jump": near and u.on_floor(u.hero), "jump_held": true})
+	check(u.room["key"] == "H1" and u.timeouts == 1, "running and jumping did not beat the clock: %s after %d ticks" % [u.room["key"], guard])
+	# moments on the way in: the first goes to the fighter named and sets a flag; the second has to be met
+	while u.in_transition():
+		u.step(DT, {})
+	u.hero.rest = 0.0
+	u.swap()
+	check(u.hero.kind == "wang", "could not swap before the moment")
+	u.step(DT, {})
+	check(not u.prompt.is_empty() and u.prompt["on"] == "a" and u.hero.kind == "jack", "the moment did not come, to the one it is for")
+	u.step(DT, {u.prompt["key"]: true})
+	check(u.flags.has("thin") and u.say.has("go"), "meeting it set nothing")
+	u.step(DT, {})
+	check(u.prompt.get("on", "") == "b", "the second moment did not follow")
+	for i in 60:
+		u.step(DT, {})
+	check(u.prompt.get("on", "") == "b" or not u.pending.is_empty(), "a moment that has to be met went away on a miss")
+	while u.prompt.is_empty():
+		u.step(DT, {})
+	u.step(DT, {u.prompt["key"]: true})
+	check(u.stars[2].state == "away" and u.prompt.is_empty() and u.pending.is_empty(), "meeting it did not send the third fighter off")
+	u._enter_room(u.keys.find("H2"))
+	check(u.stars[2].state == "away" and u.pending.is_empty(), "he is back early")
+	u._enter_room(u.keys.find("H3"))
+	check(u.stars[2].state != "away", "he never comes back")
+	u._enter_room(u.keys.find("H4"))
+	check(u.foes.size() + u.waiting.size() == 1, "the flag did not thin the room out")
+	u._enter_room(u.keys.find("H3"))
+	var away := 0
+	for i in 5:
+		u.trans = {}
+		u.step(DT, {})
+	away = 0
+	for m in u.party:
+		away += int(m["fights"] and m["state"] != "away" and m["id"] != "Third")
+	check(away == 0, "the party is in a room marked to be taken without them")
+	# and the whole chapter can still be finished with all of it switched on
+	for who in ["jack", "wang"]:
+		var w := UnderLogic.open("rescue", "med", who, false, {"stars": rules["stars"], "edge": rules["edge"], "boost": rules["boost"]})
+		var got := ""
+		var ticks := 0
+		while got == "" and ticks < 60 * 60 * 15:
+			ticks += 1
+			got = w.step(DT, _under_bot(w))
+		check(got == "end", "with three to play, as %s: stuck in %s" % [who, w.room["key"]])
+	return "three to play, control passing on, revive, all down, edge battles, boost, hiding, the clock, moments, and the chapter finished with them on"
 
 
 ## Random buttons underground: nothing leaves the room, goes through the lane, or breaks.

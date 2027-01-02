@@ -193,8 +193,27 @@ func step(delta: float, inp: Dictionary) -> String:
 			if done.has("dragon") and wl.truck_gone:
 				_give_car()
 			alone = done.has("dragon") and not done.has("gracie")
+			# A drive out, where the data sets one: "drive_out": {when, sets, from, ram, secs, say_start, say_end}
+			var dcfg: Dictionary = cfg.get("drive_out", {})
+			if not dcfg.is_empty() and done.has(dcfg["when"]) and not done.has(dcfg["sets"]):
+				_set_breakout(dcfg)
+		"breakout":
+			# it comes out through the wall on its own; then it is yours
+			if t >= float(cfg["drive_out"].get("secs", 1.2)):
+				wl.truck_locked = false
+				phase = "ram"
+				if cfg["drive_out"].has("say_start"):
+					say.append(cfg["drive_out"]["say_start"])
+		"ram":
+			if wl.truck_has(car, 6.0):
+				car_gone = true
+				hit_flash = 0.4
+				done[cfg["drive_out"]["sets"]] = true
+				if cfg["drive_out"].has("say_end"):
+					say.append(cfg["drive_out"]["say_end"])
+				phase = "over"
 	_follow(delta)
-	if phase in ["stuck", "go", "flash", "escort"]:
+	if phase in ["stuck", "go", "flash", "escort", "breakout", "ram"]:
 		return ""
 	return went
 
@@ -239,6 +258,30 @@ func _give_car() -> void:
 					wl.truck_gone = false
 					car_lent = true
 					return
+
+
+## The truck starts on the road outside one entrance, with you in it, and there is a car to drive into at another.
+func _set_breakout(d: Dictionary) -> void:
+	var door: Vector2 = wl.entrance(d["from"])["access_v"]
+	var placed := false
+	for r in range(0, 40):
+		for a in 16:
+			var p := door + Vector2.from_angle(TAU * a / 16.0) * (r * 8.0)
+			for dir in [2, 0]:
+				if not placed and wl.truck_ok(p, dir):
+					wl.truck = p
+					wl.truck_dir = dir
+					placed = true
+	wl.truck_gone = false
+	wl.mode = "truck"
+	wl.truck_locked = true
+	car_lent = false
+	var to: Vector2 = wl.entrance(d["ram"])["access_v"]
+	var way := find_route(wl.truck, to, _road)
+	car = way[way.size() - 1] if way.size() > 0 else to
+	car_gone = false
+	phase = "breakout"
+	t = 0.0
 
 
 # ---------- the chase ----------
