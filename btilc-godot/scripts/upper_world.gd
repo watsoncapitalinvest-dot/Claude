@@ -136,6 +136,9 @@ func _focus() -> Vector2:
 func _physics_process(delta: float) -> void:
 	clock += delta
 	var went_in := street.step(delta, Game.read_input())
+	Game.play_all(street.sounds)
+	if street.brawl != null:
+		Game.play_all(street.brawl.sounds)
 	if street.phase == "escort":
 		Game.hero = "wang"
 	elif street.phase == "over" and not street.say.is_empty():

@@ -114,6 +114,40 @@ func _setup_input() -> void:
 			InputMap.action_add_event(a, jb)
 
 
+## Sound effects. Each name has one or more files in res://sounds (name_1.ogg, name_2.ogg ...), picked at random.
+## A name with no file is silent, so the game runs the same with the folder empty.
+var _sfx := {}
+var _voices: Array = []
+var _voice_i := 0
+
+func sfx(n: String) -> void:
+	if not _sfx.has(n):
+		_sfx[n] = []
+		for i in range(1, 6):
+			var p := "res://sounds/%s_%d.ogg" % [n, i]
+			if ResourceLoader.exists(p):
+				_sfx[n].append(load(p))
+	if _sfx[n].is_empty():
+		return
+	if _voices.is_empty():
+		for i in 8:
+			var v := AudioStreamPlayer.new()
+			add_child(v)
+			_voices.append(v)
+	var pl: AudioStreamPlayer = _voices[_voice_i]
+	_voice_i = (_voice_i + 1) % _voices.size()
+	pl.stream = _sfx[n][randi() % _sfx[n].size()]
+	pl.pitch_scale = randf_range(0.94, 1.06)
+	pl.play()
+
+
+## Play and empty a list of sounds that some rules have asked for.
+func play_all(list: Array) -> void:
+	for n in list:
+		sfx(n)
+	list.clear()
+
+
 ## One frame of input: x and y in -1..1, and which buttons went down this frame.
 func read_input() -> Dictionary:
 	var inp := _read()

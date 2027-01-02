@@ -177,6 +177,7 @@ func _physics_process(delta: float) -> void:
 		_sync(delta)
 		return
 	var r := logic.step(delta, Game.read_input())
+	Game.play_all(logic.sounds)
 	while not logic.say.is_empty():
 		Game.say_more(logic.say.pop_front())
 	if r != "":

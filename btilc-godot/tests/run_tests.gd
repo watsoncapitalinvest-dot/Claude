@@ -16,7 +16,7 @@ var grid := PackedByteArray()       # where Jack's feet fit, on the coarse grid
 func _initialize() -> void:
 	wl = WorldLogic.load_default()
 	_build_grid()
-	for t in ["test_data", "test_walk_rules", "test_every_door", "test_rooms", "test_cast", "test_airport", "test_street", "test_drive_out", "test_talk_scenes", "test_under_data", "test_under_moves", "test_under_routes", "test_under_plan", "test_under_systems", "test_under_random", "test_truck", "test_drive_to_chinatown", "test_fifty_random_runs", "test_real_scenes"]:
+	for t in ["test_data", "test_walk_rules", "test_every_door", "test_rooms", "test_cast", "test_airport", "test_street", "test_drive_out", "test_talk_scenes", "test_under_data", "test_under_moves", "test_under_routes", "test_under_plan", "test_under_systems", "test_sounds", "test_under_random", "test_truck", "test_drive_to_chinatown", "test_fifty_random_runs", "test_real_scenes"]:
 		var before := failures.size()
 		var t0 := Time.get_ticks_msec()
 		var note = await call(t)
@@ -1671,6 +1671,29 @@ func test_under_systems():
 			got = w.step(DT, _under_bot(w))
 		check(got == "end", "with three to play, as %s: stuck in %s" % [who, w.room["key"]])
 	return "three to play, control passing on, revive, all down, edge battles, boost, hiding, the clock, moments, and the chapter finished with them on"
+
+
+## Fights ask for sounds, and every sound asked for anywhere has a file when the sounds folder is there.
+func test_sounds():
+	var u := UnderLogic.open("wing_kong", "med", "jack", true)
+	u._enter_room(u.keys.find("N02B"))
+	u.trans = {}
+	var heard := {}
+	for i in 60 * 40:
+		u.step(DT, _under_bot(u))
+		for n in u.sounds:
+			heard[n] = true
+		u.sounds.clear()
+	for n in ["swing_big", "hit_big", "down"]:
+		check(heard.has(n), "a fight never asked for the sound %s: %s" % [n, heard.keys()])
+	var game: Node = root.get_node("Game")
+	var have := DirAccess.dir_exists_absolute(ProjectSettings.globalize_path("res://sounds"))
+	if have:
+		for n in ["swing", "swing_big", "kick", "hit", "hit_big", "hurt", "down", "boss_down", "prompt_ok", "prompt_miss", "jump", "crash", "knock"]:
+			check(ResourceLoader.exists("res://sounds/%s_1.ogg" % n), "no sound file for %s" % n)
+			game.sfx(n)
+	game.sfx("nothing_by_this_name")
+	return "%d kinds asked for in one fight; files %s" % [heard.size(), "all there" if have else "not in this copy (silent)"]
 
 
 ## Random buttons underground: nothing leaves the room, goes through the lane, or breaks.

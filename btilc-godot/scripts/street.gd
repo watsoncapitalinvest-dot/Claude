@@ -45,6 +45,7 @@ var centre := Vector2.ZERO
 var ahead := Vector2.RIGHT
 var target := Vector2.ZERO     # where the one to drive at stands
 var hit_flash := 0.0
+var sounds: Array = []
 
 # the walk to the restaurant
 var arrows := PackedVector2Array()
@@ -180,6 +181,7 @@ func step(delta: float, inp: Dictionary) -> String:
 				say.append("go")
 		"go":
 			if wl.truck_has(target, 4.0):
+				sounds.append("crash")
 				phase = "flash"
 				t = 0.0
 				wl.truck_locked = true
@@ -207,6 +209,7 @@ func step(delta: float, inp: Dictionary) -> String:
 		"ram":
 			if wl.truck_has(car, 6.0):
 				car_gone = true
+				sounds.append("crash")
 				hit_flash = 0.4
 				done[cfg["drive_out"]["sets"]] = true
 				if cfg["drive_out"].has("say_end"):

@@ -560,6 +560,7 @@ func _step_hangers(inp: Dictionary) -> void:
 		if inp.get("action", false) and d < 80.0:
 			# knocked out of the way; it costs a breath
 			h["up"] = false
+			_snd("knock")
 			punch_t = 0.25
 			air -= 0.04
 		elif d < 34.0:
@@ -683,6 +684,7 @@ func _step_prompt(delta: float, inp: Dictionary) -> void:
 		prompt_tap()
 	elif wrong or prompt["t"] >= prompt["window"]:
 		prompt_misses += 1
+		_snd("prompt_miss")
 		if prompt.has("on"):
 			_moment_over(false)
 			return
@@ -698,6 +700,7 @@ func prompt_tap() -> void:
 		return
 	var b: Dictionary = prompt["boss"]
 	prompt_hits += 1
+	_snd("prompt_ok")
 	if prompt.has("on"):
 		_moment_over(true)
 		return
@@ -763,6 +766,8 @@ func _step_fighter(f: Fighter, inp: Dictionary, delta: float) -> void:
 			f.facing = 1 if x > 0.0 else -1
 		if grounded and inp.get("jump", false) and not duck:
 			f.vel.y = -float(f.def["jump"]) * (_boost("jump", 1.22) if boosted(f) else 1.0)
+			if f == hero:
+				_snd("jump")
 			grounded = false
 		var air: Dictionary = f.def["air"]
 		if grounded and inp.get("action", false):
@@ -792,7 +797,15 @@ func _step_fighter(f: Fighter, inp: Dictionary, delta: float) -> void:
 	_fall(f, delta)
 
 
+var sounds: Array = []         # what should be heard this tick; whoever shows this plays them and empties it
+
+func _snd(n: String) -> void:
+	if sounds.size() < 16:
+		sounds.append(n)
+
+
 func _attack(f: Fighter, a: Dictionary) -> void:
+	_snd("kick" if "kick" in String(a.get("clip", "")) else ("swing_big" if a == f.def["heavy"] else "swing"))
 	f.atk = a
 	f.state = "attack"
 	f.t = 0.0
@@ -832,6 +845,7 @@ func _strike(f: Fighter) -> void:
 
 
 func _hit(b: Dictionary, damage: int) -> void:
+	_snd("hit_big" if damage >= 2 else "hit")
 	b["hp"] -= damage
 	b["flash"] = 0.15
 	if b["boss"] and not b.get("rule", {}).is_empty():
@@ -849,6 +863,7 @@ func _hit(b: Dictionary, damage: int) -> void:
 
 
 func _kill(b: Dictionary) -> void:
+	_snd("boss_down" if b["boss"] else "down")
 	if true:
 		b["hp"] = 0 if _threshold(b) == 0 else b["hp"]
 		b["state"] = "dying"
@@ -1093,6 +1108,7 @@ func _step_foe(b: Dictionary, delta: float) -> void:
 
 
 func _hurt(damage: int, from_dir: int) -> void:
+	_snd("hurt")
 	hp -= damage
 	safe_t = HURT_SAFE
 	hero.vel = Vector2(from_dir * 160.0, -260.0)

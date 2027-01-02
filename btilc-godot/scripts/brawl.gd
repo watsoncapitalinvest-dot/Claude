@@ -141,7 +141,15 @@ func step(delta: float, inp: Dictionary) -> void:
 		phase = "won"
 
 
+var sounds: Array = []         # what should be heard this tick; whoever shows this plays them and empties it
+
+func _snd(n: String) -> void:
+	if sounds.size() < 16:
+		sounds.append(n)
+
+
 func _swing(a: Dictionary) -> void:
+	_snd("swing")
 	atk = a.duplicate()
 	atk_t = 0.0
 	atk_done = false
@@ -170,6 +178,7 @@ func _land() -> void:
 
 ## The two carrying her off cannot be stopped.
 func hit(f: Dictionary, damage: int, from: Vector2) -> void:
+	_snd("hit_big" if damage >= 2 else "hit")
 	f["flash"] = 0.15
 	if f["grab"]:
 		return
@@ -291,6 +300,7 @@ func _walk(f: Dictionary, to: Vector2, speed: float, delta: float) -> void:
 
 
 func _hurt(damage: int) -> void:
+	_snd("hurt")
 	hp -= damage
 	if def.has("rigged"):
 		hp = maxi(hp, 1)

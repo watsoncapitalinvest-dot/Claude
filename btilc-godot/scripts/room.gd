@@ -160,6 +160,8 @@ func _physics_process(delta: float) -> void:
 		return
 	while not logic.say.is_empty():
 		Game.say_more(logic.say.pop_front())
+	if logic.brawl != null:
+		Game.play_all(logic.brawl.sounds)
 	if was and logic.brawl.phase == "won":
 		Game.done[logic.brawl.def["id"]] = true
 		Game.say_more(logic.brawl.def["after"])

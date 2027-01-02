@@ -159,6 +159,9 @@ Everything the plan adds is in `data/under_extra.json`, so it can be changed wit
 ## Systems switched on from data
 Built as systems only, with no scene of mine using them: a third playable fighter with revive, edge battles, a room to hide in, a room on a clock, a boost, reflex moments that are not a boss, who is present, and a drive out on the street map. How to switch each on is in `docs/systems.txt`. Every number in them is mine. None is on in the game as built.
 
+## Sound
+Twenty-two of the fifty sounds you sent are in: swings, kicks, hits, being hit, going down, a boss going down, the reflex moment met and missed, jumping, knocking something aside in the water, and the truck hitting something. Which sound goes on what is mine. They are converted to small files in `sounds/`, which is kept out of the repository (the pack's terms are not stated), so they are inside the built game but not in the source. A copy of the source without that folder runs silent. No music.
+
 ## Still the interim versions
 - The second descent is as first built, plus the reflex moment on each boss. Three playable stars with revive, the edge battles, the creature, the statue corridor, the eye, the potion boost, Egg's duel, the timed run, the security fight, driving out through the wall, the pier and the closing scene are not built yet.
 
