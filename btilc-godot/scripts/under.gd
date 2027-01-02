@@ -20,6 +20,7 @@ var extras: Array = []            # people, and the duel's figures
 var foe_sprites: Array = []
 var swim_ms: Array = []
 var duel: Dictionary = {}
+var people_sprites: Array = []
 var clock := 0.0
 var title: Label
 var hearts: Label
@@ -54,6 +55,14 @@ func _ready() -> void:
 
 	var ui := CanvasLayer.new()
 	add_child(ui)
+	# The room is a 768 x 512 window; a wide room slides behind it, so everything outside the window is masked.
+	for r in [Rect2(0, 0, 96, 540), Rect2(864, 0, 96, 540), Rect2(0, 0, 960, 14), Rect2(0, 526, 960, 14)]:
+		var bar := ColorRect.new()
+		bar.color = Color.BLACK
+		bar.position = r.position
+		bar.size = r.size
+		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ui.add_child(bar)
 	black = ColorRect.new()
 	black.color = Color.BLACK
 	black.size = Vector2(960, 540)
@@ -239,7 +248,8 @@ func _draw_foe(s: Sprite2D, b: Dictionary) -> void:
 	var d: Dictionary = b["def"]
 	var kind: String = d["art"]["kind"]
 	var right: bool = b["facing"] > 0
-	var fading: bool = b["state"] == "dying" and (kind != "cast" or not d.has("defeat_strip")) and b["t"] > 0.4
+	var defeat: Array = d.get("defeat", [])
+	var fading: bool = b["state"] == "dying" and defeat.is_empty() and b["t"] > 0.4
 	s.modulate = Color(3, 3, 3) if b["flash"] > 0.0 else Color(1, 1, 1, clampf(1.6 - b["t"] * (1.0 if b["boss"] else 1.6), 0.0, 1.0) if fading else 1.0)
 	var atk: Dictionary = d["attacks"][b["attack"] % d["attacks"].size()]
 	var strip_name := ""
@@ -253,11 +263,25 @@ func _draw_foe(s: Sprite2D, b: Dictionary) -> void:
 	elif b["state"] == "recover" and b["t"] < 0.2:
 		strip_name = atk["strip"]
 		frame = 3
-	elif b["state"] == "dying" and d.has("defeat_strip"):
-		strip_name = d["defeat_strip"]
-		frame = mini(3, int(b["t"] / 0.3))
+	elif b["state"] == "dying" and not defeat.is_empty():
+		# his own ending, one strip after another across the time he takes to go
+		var total := 0
+		for seg in defeat:
+			total += int(seg["frames"])
+		var at := mini(total - 1, int(b["t"] / float(d["dying"]) * total))
+		for seg in defeat:
+			if at < int(seg["frames"]):
+				var old: bool = String(seg["dir"]).begins_with("cast")
+				s.texture = load("res://%s/%s_%s.png" % [seg["dir"], seg["strip"], ("right" if right else "left") if old else ("R" if right else "L")])
+				s.region_rect = Rect2(at * int(seg["cell"]), 0, int(seg["cell"]), 128)
+				s.offset = Vector2(0, 64 - 120)
+				s.position = b["pos"]
+				return
+			at -= int(seg["frames"])
 	if strip_name != "":
-		if kind == "cast":
+		if atk.has("dir"):
+			_place_strip(s, "res://%s/%s_%s.png" % [atk["dir"], strip_name, "R" if right else "L"], frame, b["pos"])
+		elif kind == "cast":
 			_place_strip(s, "res://cast/attacks/%s_%s.png" % [strip_name, "right" if right else "left"], frame, b["pos"])
 		else:
 			_place_strip(s, "res://%s/%s_%s.png" % [d["art"]["dir"], strip_name, "R" if right else "L"], frame, b["pos"])
@@ -291,13 +315,35 @@ func _new_room() -> void:
 		e.queue_free()
 	extras = []
 	duel = {}
+	people_sprites = []
 	for p in logic.people:
 		var s := _sheet_sprite(2)
-		s.texture = load("res://cast/%s_%s.png" % [p["id"], "right" if int(p["facing"]) > 0 else "left"])
+		s.texture = load("res://%s_%s.png" % [p["sheet"], "R" if int(p["facing"]) > 0 else "L"])
 		s.region_rect = Rect2(0, 0, 128, 128)
 		s.offset = Vector2(0, 64 - 120)
 		s.position = Vector2(p["x"], logic.floor_y)
 		extras.append(s)
+		people_sprites.append(s)
+	if logic.room["art"] == "":
+		# FILLER. No painting exists for this room, so it is a blank box with its name on it.
+		var wall := ColorRect.new()
+		wall.color = Color(0.13, 0.13, 0.16)
+		wall.size = Vector2(logic.width(), 512)
+		var ground := ColorRect.new()
+		ground.color = Color(0.22, 0.22, 0.26)
+		ground.position = Vector2(0, 444)
+		ground.size = Vector2(logic.width(), 68)
+		var name := Label.new()
+		name.text = "%s\nart pending" % String(logic.room["title"]).to_upper()
+		name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		name.position = Vector2(0, 170)
+		name.size = Vector2(logic.width(), 80)
+		name.add_theme_font_size_override("font_size", 28)
+		name.add_theme_color_override("font_color", Color(0.5, 0.5, 0.55))
+		for n in [wall, ground, name]:
+			n.z_index = 0
+			stage.add_child(n)
+			extras.append(n)
 	# Openings from the pack's Passages: a pole or rope is tiled from the floor to the top of the room.
 	for way in [logic.room["entry"], logic.room["exit"]]:
 		if way.has("sprite") and way.has("x"):
@@ -333,7 +379,7 @@ func _new_room() -> void:
 		lp.texture = load("res://allies/Duel/lo_pan_cast.png")
 		lp.region_rect = Rect2(0 if fl < 0 else 128, 0, 128, 128)   # he faces back along the room, at Egg
 		lp.offset = Vector2(0, 64 - 120)
-		lp.position = Vector2(384.0 + fl * 300.0, logic.floor_y)
+		lp.position = Vector2(logic.width() * 0.5 + fl * 300.0, logic.floor_y)
 		extras.append(lp)
 		duel["lo_pan"] = lp
 
@@ -347,25 +393,43 @@ func _sync(delta: float) -> void:
 	for i in members.size():
 		var m: Dictionary = logic.party[i]
 		var s: Sprite2D = members[i]
-		if m["state"] == "cast":
+		var a: Dictionary = m["art"]
+		var moving: bool = m["state"] == "run"
+		s.visible = m["state"] != "away"
+		if m["state"] == "away":
+			pass
+		elif m["state"] == "potion":
+			# the Priority 2 Egg: potion is cells 7 to 10
+			_place_side(s, "res://film/Allies/Egg_Shen/", 7 + int(clock * 3.0) % 4, m["facing"], m["pos"])
+		elif m["state"] == "cast":
 			s.texture = load("res://allies/Egg_Shen/side_extended.png")
 			_place_sheet(s, [22, 23, 24, 23][int(clock * 8.0) % 4], m["facing"], m["pos"], false)
-			s.visible = true
+		elif a["kind"] == "changsing":
+			# 0 idle, 1-4 walk, 5-6 run; chop is a four-cell strip
+			if m["state"] == "special":
+				_place_strip(s, "res://%s/chop_%s.png" % [a["dir"], "R" if m["facing"] > 0 else "L"], int(m["t"] / 0.12), m["pos"])
+			else:
+				_place_side(s, "res://%s/" % a["dir"], 1 + int(clock * 8.0) % 4 if moving else 0, m["facing"], m["pos"])
+		elif a["kind"] == "bride":
+			_place_side(s, "res://%s/" % a["dir"], 1 + int(clock * 6.0) % 4 if moving else 0, m["facing"], m["pos"])
 		else:
-			s.texture = load("res://allies/%s/side.png" % m["id"])
+			s.texture = load("res://%s/side.png" % a["dir"])
 			_place_sheet(s, _column(m["state"], m["t"]), m["facing"], m["pos"], m["state"] == "swim")
-		s.visible = true
+	for i in people_sprites.size():
+		var p: Dictionary = logic.people[i]
+		people_sprites[i].region_rect = Rect2((int(clock * float(p["fps"])) % int(p["frames"])) * 128, 0, 128, 128)
+	var cx: float = logic.width() * 0.5
 	if not duel.is_empty():
 		var fl := logic.flow()
 		var beat := int(clock / 0.4) % 4     # violet winds up, thrusts; green winds up, thrusts
 		var cols := {"violet": [1, 2, 0, 3][beat], "green": [0, 3, 1, 2][beat]}
-		var hands := {"violet": Vector2(384.0 - fl * 300.0 + fl * 38.0 * logic.scale, logic.floor_y - 60.0 * logic.scale),
-			"green": Vector2(384.0 + fl * 300.0 - fl * 30.0 * logic.scale, logic.floor_y - 70.0 * logic.scale)}
+		var hands := {"violet": Vector2(cx - fl * 300.0 + fl * 38.0 * logic.scale, logic.floor_y - 60.0 * logic.scale),
+			"green": Vector2(cx + fl * 300.0 - fl * 30.0 * logic.scale, logic.floor_y - 70.0 * logic.scale)}
 		for side in ["violet", "green"]:
 			var dir: int = fl if side == "violet" else -fl
 			var k: Sprite2D = duel[side]["knight"]
 			k.region_rect = Rect2(cols[side] * 128, 0 if dir > 0 else 128, 128, 128)
-			k.position = Vector2(384.0 - dir * 56.0, logic.floor_y)
+			k.position = Vector2(cx - dir * 56.0, logic.floor_y)
 			var b: Sprite2D = duel[side]["beam"]
 			var to: Vector2 = k.position + Vector2(0, -60.0 * logic.scale) - hands[side]
 			b.position = hands[side]
@@ -386,11 +450,18 @@ func _sync(delta: float) -> void:
 		# The lift's own painting, with the two of them standing in it. Script: the bulb goes as it stalls.
 		art.texture = load("res://" + inside[1 if (inside.size() > 1 and k > 0.5) else 0])
 		art.region_rect = Rect2(0, 0, 768, 512)
+		art.visible = true
+		stage.position = ORIGIN
 		black.color.a = clampf(maxf(1.0 - k * 10.0, (k - 0.9) * 10.0), 0.0, 1.0)
 	else:
-		var open: bool = logic.room.has("art_open") and logic.clear() and absf(logic.hero.pos.x - logic.exit_x()) < 240.0
-		art.texture = load("res://" + (logic.room["art_open"] if open else logic.room["art"]))
-		art.region_rect = Rect2(logic.room["x"], 0, 768, 512)
+		var open: bool = logic.room.has("art_open") and logic.clear() \
+				and (logic.room.get("open_on_clear", false) or absf(logic.hero.pos.x - logic.exit_x()) < 240.0)
+		art.visible = logic.room["art"] != ""
+		if art.visible:
+			art.texture = load("res://" + (logic.room["art_open"] if open else logic.room["art"]))
+			art.region_rect = Rect2(logic.room["x"], 0, logic.width(), 512)
+		# the window follows whoever is being played across a wide room
+		stage.position = ORIGIN - Vector2(clampf(logic.hero.pos.x - 384.0, 0.0, logic.width() - 768.0), 0)
 		black.color.a = logic.fade()
 	for n in members + extras + foe_sprites:
 		n.visible = n.visible and not riding

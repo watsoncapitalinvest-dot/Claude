@@ -39,7 +39,7 @@ Walk into the truck to get in. Stand at a door and push toward it to go in; walk
 - `scripts/world_logic.gd` — every rule of the map, no nodes in it. `scripts/upper_world.gd` draws it.
 - `rooms/`, `masks/rooms/`, `data/rooms.json` — the twelve top-down rooms; masks and data are **generated** by `python3 tools/build_rooms.py <path to Interiors>`, which holds each room's floor plan.
 - `cast/` — the Lo Pan and Three Storms pack, unaltered. `data/cast.json` says who stands in which room.
-- `under/`, `swim/`, `data/underworld.json` — the underground strips, Jack's swim sheet, and the routes, ledges and fights; the JSON is **generated** by `python3 tools/build_underworld.py <Underworld> <Swim> <Allies> <Priority_1>`.
+- `under/`, `swim/`, `data/underworld.json` — the underground strips, Jack's swim sheet, and the routes, ledges and fights; the JSON is **generated** by `python3 tools/build_underworld.py <Underworld> <Swim> <Allies> <Priority_1> <Film> <Side_Locations>`.
 - `allies/`, `round2/` — the allies pack and the Round 2 pack, unaltered.
 - `docs/art-brief.txt` — what is still asked of the graphics AI.
 - `scripts/under_logic.gd`, `under.gd` — the rules and the screen underground.

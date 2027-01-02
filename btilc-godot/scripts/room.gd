@@ -99,7 +99,7 @@ func _sync() -> void:
 			hint.text = logic.near["label"] + "  —  Z: go down"
 		else:
 			if Game.chapter_at(entrance["id"], int(logic.near["number"])) != "":
-				hint.text = logic.near["label"] + "  —  not yet: the Wing Kong comes first"
+				hint.text = logic.near["label"] + "  —  not yet: %s comes first" % Game.locked_by(entrance["id"], int(logic.near["number"]))
 			else:
 				hint.text = logic.near["label"] + ("  (not built yet)" if logic.near["future"] else "")
 	else:

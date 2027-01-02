@@ -159,10 +159,16 @@ func leave_under(how: String) -> void:
 
 ## What the story is waiting for, shown on the map. Script order: the airport, then under the Wing Kong, then Egg's.
 func objective() -> String:
-	if not visited.has("X03"):
-		return "Drive Wang to the airport"
-	if not done.has("wing_kong"):
-		return "Find a way in at the Wing Kong"
-	if not done.has("rescue"):
-		return "Egg Shen knows another way down"
+	var all := _chapters()
+	for id in all:
+		if not done.has(id):
+			return all[id]["goal"]
 	return ""
+
+
+## Why the way down at this marker is shut, or "".
+func locked_by(room_id: String, mark: int) -> String:
+	var id := chapter_at(room_id, mark)
+	if id == "" or route_from(room_id, mark) != "":
+		return ""
+	return _chapters()[_chapters()[id]["needs"]]["name"]

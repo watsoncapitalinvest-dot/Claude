@@ -118,7 +118,9 @@ func setup(all: Dictionary, chapter_name: String, difficulty: String, hero_kind:
 	max_hp = _full(hero.kind)
 	hp = max_hp
 	for i in chapter["party"].size():
-		party.append({"id": chapter["party"][i], "pos": Vector2.ZERO, "facing": 1, "state": "idle", "t": 0.0, "cool": 1.0 + i * 0.6, "slot": i})
+		var pm: Dictionary = chapter["party"][i]
+		party.append({"id": pm["id"], "art": pm, "fights": pm["kind"] != "bride", "from_i": keys.find(pm["from"]) if pm.has("from") else 0,
+			"pos": Vector2.ZERO, "facing": 1, "state": "idle", "t": 0.0, "cool": 1.0 + i * 0.6, "slot": i})
 	_enter_room(0)
 	if chapter.has("arrive"):
 		trans = {"phase": "ride", "kind": "lift", "t": 0.0, "dur": RIDE, "going": chapter["arrive"].get("going", "down"),
@@ -149,12 +151,17 @@ func flow() -> int:
 	return -1 if room["west"] else 1
 
 
+## How wide this room is. Most are 768; the wedding hall is two rooms wide.
+func width() -> float:
+	return float(room.get("w", 768.0))
+
+
 func entry_x() -> float:
-	return float(room["entry"].get("x", 708.0 if room["west"] else 60.0))
+	return float(room["entry"].get("x", width() - 60.0 if room["west"] else 60.0))
 
 
 func exit_x() -> float:
-	return float(room["exit"].get("x", 0.0 if room["west"] else 768.0))
+	return float(room["exit"].get("x", 0.0 if room["west"] else width()))
 
 
 func _enter_room(i: int) -> void:
@@ -171,9 +178,9 @@ func _enter_room(i: int) -> void:
 		f.t = 0.0
 		f.atk = {}
 		f.combo = 0
-	partner.pos.x = clampf(entry_x() - flow() * 46.0, 30.0, 738.0)
+	partner.pos.x = clampf(entry_x() - flow() * 46.0, 30.0, width() - 30.0)
 	for m in party:
-		m["pos"] = Vector2(clampf(entry_x() - flow() * (80.0 + m["slot"] * 30.0), 30.0, 738.0), floor_y)
+		m["pos"] = Vector2(clampf(entry_x() - flow() * (80.0 + m["slot"] * 30.0), 30.0, width() - 30.0), floor_y)
 		m["facing"] = flow()
 		m["state"] = "idle"
 	people = []
@@ -197,7 +204,7 @@ func _enter_room(i: int) -> void:
 func _foe(def: Dictionary, is_boss: bool) -> Dictionary:
 	var full := int(ceil(def["hp"] * LEVELS[level][0])) if is_boss else int(def["hp"])
 	var n := foes.size()
-	var x := clampf(384.0 + flow() * (200.0 + n * 56.0), 60.0, 708.0) if room_t == 0.0 else (708.0 if flow() > 0 else 60.0)
+	var x := clampf(width() * 0.5 + flow() * (200.0 + n * 56.0), 60.0, width() - 60.0) if room_t == 0.0 else (width() - 60.0 if flow() > 0 else 60.0)
 	return {"def": def, "boss": is_boss, "pos": Vector2(x, floor_y), "facing": -flow(), "hp": full, "max_hp": full,
 		"state": "wait" if room_t == 0.0 else "walk", "t": 0.0, "attack": 0, "hit_done": false, "flash": 0.0, "slot": n}
 
@@ -310,7 +317,7 @@ func _step_fighter(f: Fighter, inp: Dictionary, delta: float) -> void:
 		f.pos += v * delta
 		# a position is his feet on land; in the water the sheet hangs from his waist
 		f.pos.y = clampf(f.pos.y, float(room["swim_top"]) + 40.0 * scale, floor_y)
-		f.pos.x = clampf(f.pos.x, 24.0, 744.0)
+		f.pos.x = clampf(f.pos.x, 24.0, width() - 24.0)
 		return
 	var grounded := on_floor(f)
 	if grounded:
@@ -366,7 +373,7 @@ func _step_fighter(f: Fighter, inp: Dictionary, delta: float) -> void:
 			f.go("idle")
 	if not inp.get("jump_held", false) and f.vel.y < -240.0:
 		f.vel.y = -240.0  # let go early for a short hop
-	f.pos.x = clampf(f.pos.x + f.vel.x * delta, 24.0, 744.0)
+	f.pos.x = clampf(f.pos.x + f.vel.x * delta, 24.0, width() - 24.0)
 	_fall(f, delta)
 
 
@@ -414,6 +421,12 @@ func _hit(b: Dictionary, damage: int) -> void:
 		b["hp"] = 0
 		b["state"] = "dying"
 		b["t"] = 0.0
+		if b["def"].has("finisher"):
+			# However he was brought down, it is Jack who ends it.
+			var jack: Fighter = hero if hero.kind == "jack" else partner
+			if jack.state != "down":
+				jack.facing = 1 if b["pos"].x >= jack.pos.x else -1
+				_attack(jack, {"clip": b["def"]["finisher"], "time": 0.6, "from": 9.0, "to": 9.0, "reach": 0.0, "damage": 0})
 	elif not b["boss"]:
 		b["state"] = "hurt"     # an ordinary man is stopped by a hit; the named ones are not
 		b["t"] = 0.0
@@ -442,8 +455,17 @@ func _partner_input() -> Dictionary:
 	if p.state == "swim" or float(room["swim_top"]) > 0.0:
 		var to := hero.pos + Vector2(-hero.facing * 60.0, 26.0) - p.pos
 		return {"x": signf(to.x) if absf(to.x) > 16.0 else 0.0, "y": signf(to.y) if absf(to.y) > 12.0 else 0.0}
-	var foe := nearest_foe(p.pos.x)
-	if fighting() and not foe.is_empty():
+	# John: "I don't want the AI player to just follow you, I want him to attack the other enemies."
+	# He takes a man of his own: whoever is up and is not the one the player is nearest to. Only when there is
+	# one left do they share him.
+	var yours := nearest_foe(hero.pos.x)
+	var foe := {}
+	for o in foes:
+		if alive(o) and o != yours and (foe.is_empty() or absf(o["pos"].x - p.pos.x) < absf(foe["pos"].x - p.pos.x)):
+			foe = o
+	if foe.is_empty():
+		foe = yours
+	if not foe.is_empty() and foe["state"] != "wait":
 		var dx: float = foe["pos"].x - p.pos.x
 		var a: Dictionary = p.def["heavy"] if p.kind == "jack" else p.def["light"][0]
 		if absf(dx) > float(a["reach"]) * scale * 0.8:
@@ -454,7 +476,7 @@ func _partner_input() -> Dictionary:
 			return {"action": p.kind == "wang" and p.combo < 3}
 		if p.rest > 0.0:
 			return {}
-		p.rest = float(p.def["rest"]) + float(a["time"]) * 3.0
+		p.rest = float(p.def["rest"]) + float(a["time"]) * 1.5
 		return {"alt": true} if p.kind == "jack" else {"action": true}
 	var tx: float = hero.pos.x - hero.facing * 70.0
 	if absf(tx - p.pos.x) > 26.0:
@@ -467,9 +489,17 @@ func _step_member(m: Dictionary, delta: float) -> void:
 	m["t"] += delta
 	m["cool"] = maxf(0.0, m["cool"] - delta)
 	var slot: int = m["slot"]
+	if room_i < m["from_i"]:
+		m["state"] = "away"     # not with the party yet
+		return
+	if room["potion"] and m["id"] == "Egg_Shen":
+		m["pos"] = Vector2(width() * 0.5, floor_y)
+		m["facing"] = -flow()
+		m["state"] = "potion"
+		return
 	if room["duel"] and m["id"] == "Egg_Shen":
 		# He holds his spell against Lo Pan's from the near end of the room.
-		m["pos"] = Vector2(384.0 - flow() * 300.0, floor_y)
+		m["pos"] = Vector2(width() * 0.5 - flow() * 300.0, floor_y)
 		m["facing"] = flow()
 		m["state"] = "cast"
 		return
@@ -488,7 +518,7 @@ func _step_member(m: Dictionary, delta: float) -> void:
 		return
 	var tx: float = hero.pos.x - hero.facing * (120.0 + slot * 34.0)
 	var foe := nearest_foe(m["pos"].x)
-	if fighting() and not foe.is_empty():
+	if m["fights"] and fighting() and not foe.is_empty():
 		var side := 1.0 if slot % 2 == 0 else -1.0
 		tx = foe["pos"].x + side * (70.0 + slot * 12.0)
 		if absf(tx - m["pos"].x) < 22.0 and m["cool"] <= 0.0:
@@ -498,7 +528,7 @@ func _step_member(m: Dictionary, delta: float) -> void:
 			m["cool"] = 4.5 + slot * 0.5
 			_hit(foe, 1)
 			return
-	tx = clampf(tx, 30.0, 738.0)
+	tx = clampf(tx, 30.0, width() - 30.0)
 	if absf(tx - m["pos"].x) > 14.0:
 		m["facing"] = 1 if tx > m["pos"].x else -1
 		m["pos"].x += m["facing"] * 200.0 * delta
@@ -530,7 +560,13 @@ func _step_foe(b: Dictionary, delta: float) -> void:
 	match b["state"]:
 		"wait":
 			# They come alive once the hero has stepped into the room.
-			if absf(hero.pos.x - entry_x()) > 60.0 or room_t > 1.5:
+			# A named one lets his men go first, and comes on when they are down.
+			var men := not waiting.is_empty()
+			for o in foes:
+				men = men or (not o["boss"] and alive(o))
+			if b["boss"] and men:
+				pass
+			elif absf(hero.pos.x - entry_x()) > 60.0 or room_t > 1.5:
 				b["state"] = "walk"
 				b["t"] = 0.0
 		"walk":
@@ -540,12 +576,12 @@ func _step_foe(b: Dictionary, delta: float) -> void:
 			if not mine:
 				want = 150.0 + b["slot"] % 3 * 45.0
 			if absf(dx) > want:
-				b["pos"].x = clampf(b["pos"].x + b["facing"] * d["speed"] * delta, 60.0, 708.0)
+				b["pos"].x = clampf(b["pos"].x + b["facing"] * d["speed"] * delta, 60.0, width() - 60.0)
 			elif mine:
 				b["state"] = "windup"
 				b["t"] = 0.0
 			elif absf(dx) < want - 30.0:
-				b["pos"].x = clampf(b["pos"].x - b["facing"] * d["speed"] * 0.6 * delta, 60.0, 708.0)
+				b["pos"].x = clampf(b["pos"].x - b["facing"] * d["speed"] * 0.6 * delta, 60.0, width() - 60.0)
 		"windup":
 			if b["t"] >= WIND_UP:
 				b["state"] = "strike"
@@ -571,7 +607,7 @@ func _step_foe(b: Dictionary, delta: float) -> void:
 				b["state"] = "walk"
 				b["t"] = 0.0
 		"dying":
-			if b["t"] >= (1.2 if b["boss"] else 0.8):
+			if b["t"] >= (float(b["def"].get("dying", 1.2)) if b["boss"] else 0.8):
 				b["state"] = "gone"
 				if not waiting.is_empty():
 					foes.append(_foe(data["foe_types"][waiting.pop_front()], false))
@@ -606,7 +642,7 @@ func _ways_out(inp: Dictionary) -> String:
 		return ""
 	match ex["kind"]:
 		"edge":
-			var at_end: bool = hero.pos.x <= 26.0 if room["west"] else hero.pos.x >= 742.0
+			var at_end: bool = hero.pos.x <= 26.0 if room["west"] else hero.pos.x >= width() - 26.0
 			if at_end and x * flow() > 0.0:
 				_leave()
 		"swim_up":

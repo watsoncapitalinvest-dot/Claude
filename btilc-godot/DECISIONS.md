@@ -60,13 +60,19 @@ Each of these is mine, not the handoff's. Say the word and any of them changes.
 - Nobody stands on the street map.
 
 ## The underground
-One story in **script order** (W. D. Richter's revised shooting script, October 1985; John: "script"). Two descents, the second locked until the first is done. All in `tools/build_underworld.py`.
+One story in **script order** (John: "script"). Five chapters, each locked until the one before is done: the airport, the alley, the White Tiger, then the two descents. All in `tools/build_underworld.py`.
 
 - **First descent**, from the receiving department: Ho Tai storeroom → dusty storeroom → the lift (ridden from inside; it stalls and floods) → Upside-Down Hell → grate → River of Ashes → passage → Hall → Iron Basin → passages → warehouse → lift up → detention → bath → pipe → water room → back up into the storeroom → out through receiving.
 - **Second descent**, from Egg's garage with Egg and five fighters: firepole → vaults → dried-fish store → guard corridor → lift down → wedding hall → the Hall → Thunder's corridor → the shaft → up into the fleet garage.
+- **Surface chapters** are side-on like the underground. Airport: one filler room. Alley: the three-screen foggy alley, with two Chang Sing beside you. White Tiger: the hall, then the cell; each swaps to its breached painting when the room is won.
+- **Where each surface chapter is entered is mine and is the first thing to correct:** airport at marker 2 of SFO arrivals, alley at marker 2 of the tenement basement, White Tiger at marker 4 of its room. They end at the airport garage, the Dragon of the Black Pool and the White Tiger.
+- **Filler rooms** are blank grey boxes with the room's name and "art pending": the arrivals hall and Lo Pan's office. I do not draw art.
+- **Wide rooms** (alley, wedding hall) scroll behind the same window as you walk.
+- The Side Locations "Existing" paintings replace G3, G4, J3, K1 and K2. Their old ledges are dropped.
+- The Wedding Hall takes the place of I4 and J1: the men, then Rain, with the duel behind and the brides at the stair.
 - **No turnarounds.** Every room is its own stop and is left by a door, a lift, a ladder, a rope, the water's surface or its open end. Press up at a door, lift or ladder.
 - **Where each door and ladder is in a room is my reading of the painting by eye** (`DOORS`). Correct any x there.
-- **Pack rooms not played:** A1, B4 and D2 (the Round 2 lift, Iron Basin and bath replace them), E3–E4 and F.
+- **Pack rooms not played:** A1, B4, D2, I4, J1 (newer paintings replace them), E3–E4 and F.
 - **Script scenes with no room yet:** the Great Arcade's escalator and altar, the Mansion of the Disloyal, Lo Pan's office, the coarse shaft. The pack rooms nearest to them stand in.
 - **The way down the first time is the freight lift marker** in the receiving room; the script has a stairway there, which that room does not paint.
 - The lift's floor number, the water rising in it and the fade between rooms are drawn by the program. They are stand-ins.
@@ -79,6 +85,7 @@ From the design plan: "Jack is unreliable and lucky. Wang is reliable and skille
 - **Jack:** slower, 12 health. Z is a jab, 1 damage, always lands. X is a big punch, 4 damage, that **misses a quarter of the time; about a third of those misses floor the man anyway** (an ordinary man outright, a named one for 6). The bar counts "missed N, M by accident".
 - **Wang:** faster, jumps higher, 8 health. Z three times is a three-hit combo (1 + 1 + 2). X is a spin kick, 2 damage, never misses. Z or X in the air is a flying kick.
 - Each has his own health; it is kept while you play the other. Winning a room gives 2 back.
+- John: "he follows you but he also fights other people." Between fights the partner stays at your side. In a fight he takes a man of his own — not the one you are nearest — and comes back when they are down.
 - The partner cannot be hurt. Only the one you are playing is attacked.
 - On the street map and in the top-down rooms it is still Jack whoever you picked.
 - The hero page on the menu is plain text: there is no button art for it.
@@ -86,21 +93,25 @@ From the design plan: "Jack is unreliable and lucky. Wang is reliable and skille
 ## The fights
 None of the packs carry hitboxes or numbers, so these are mine (`BOSSES`, `FOE_TYPES`, `FOES`).
 
-- **Ordinary men, where the script puts them:** two at the ashes, two in the passage, three in the warehouse, two women guarding detention, seven through the storeroom door, security at the front; Wing Kong fighters on the second descent. At most three in a room at a time, and **one swings at a time**.
-- **John: "the good guys are yellow, bad guys are red."** The pack's Red fighters are the Wing Kong. The pack's hatchet men are drawn in yellow turbans and are used as drawn.
+- **Ordinary men, where the script puts them:** three at the airport, six in the alley, two and two at the White Tiger; two at the ashes, two in the passage, three in the warehouse, two women guarding detention, seven through the storeroom door, security at the front; Wing Kong fighters on the second descent.
+- A named one waits until his men are down. At most three in a room at a time, and **one swings at a time**.
+- **John: "the good guys are yellow, bad guys are red."** The Red fighters are every Wing Kong man, and stand in for the airport gang. The yellow-turbaned hatchet men are not used: Priority 2 replaced them with Chang Sing allies, two of whom join the party.
 - **Named ones:** Thunder in the Iron Basin; Rain, Lo Pan, Thunder and Lightning on the second descent.
 - Everyone **shows his attack for half a second before it lands**. There is no body blocking: stepping through to a man's back avoids his swing. Ducking avoids the eye beam and the lightning bolt.
 - A room's way out opens when everyone in it is down. Beaten, you get up where you came into that room.
-- **Script deaths are not staged yet:** Rain into the altar, the knife for Lo Pan, the statue on Lightning. Each is simply beaten. Thunder's burst plays.
+- **Endings:** Lo Pan goes down to the pack's knife strip, and Jack throws whoever landed the last blow. Thunder inflates, then bursts. Rain and Lightning are simply beaten: there is no art for the altar or the statue.
+- Egg pours the potion in I2. The brides stand at the wedding and follow the party afterwards. They do not fight.
 - The magic duel (Egg's beam and knight against Lo Pan's) plays behind the fight in J1. Its positions are mine.
 - Difficulty: named enemies' health ×0.7 / 1 / 1.4 / 2, damage ×0.5 / 1 / 1 / 1.5, hero health ×1.4 / 1 / 0.8 / 0.6.
 
 ## The story so far
 - The game opens at the market with the truck; the map says "Drive Wang to the airport". John: "start at market and drive together to airport for the first scene."
-- Nothing happens at the airport yet, and Wang is not shown on the map. The surface chapters (airport, alley battle, White Tiger) are not built.
+- The goal line on the map then walks through the five chapters in order.
+- Wang is not shown on the map. Nobody is carried off on screen and the Storms do not appear on the surface: no staging, no dialogue.
 
 ## Not built, and why
-- The surface chapters, any dialogue, the ending.
+- Any dialogue, the ending, the wheelchairs, guns, creatures.
+- Delivered and unused: overhead sheets, the elder's rise, the sorcerer's fade, Egg's hand lightning, Chang Sing pistol, the plain-clothes brides, the Bridal Test room, the Basin's breached state.
 - From the Round 2 pack, delivered and not used yet: the wheelchair, crawl, hang, pistol, sword and knife-throw poses; Wang without his hat; the door, grate and pipe openings (only the pole is placed).
 - No sound, no saving.
 - `scripts/interior.gd` and `interior_logic.gd` are the old stand-in side room, unused.

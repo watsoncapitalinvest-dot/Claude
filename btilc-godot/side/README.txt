@@ -1,0 +1,1 @@
+New contains the funeral alley and White Tiger interior pairs. Swap breached versions at the same origin. Existing contains earlier film counterparts, not new draft locations. Panels are optional 768px slices, left to right. Lane y444. Layouts are adaptations. Cell metalwork is unverified. Basement and junkyard pending.

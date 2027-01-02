@@ -11,40 +11,37 @@ func _initialize() -> void:
 	root.add_child(main)
 	game.fake_input = {}
 	game.hero = "jack"
-	game.show_under("wing_kong", game.world.entrance("U12"))
-	await _shot(out + "/v1-ho-tai.png", 40)
+	game.show_under("airport", game.world.entrance("X03"))
+	await _shot(out + "/w1-filler.png", 60)
+	game.show_under("alley", game.world.entrance("U06"))
+	game.fake_input = {"x": 1.0}
+	await _shot(out + "/w2-alley.png", 150)
+	game.fake_input = {}
+	game.show_under("white_tiger", game.world.entrance("U08"))
 	var u: UnderLogic = game.under
 	u._enter_room(1)
-	u.hero.pos.x = 690.0
-	await _shot(out + "/v2-storeroom-lift.png", 10)
-	game.fake_input = {"y": -1.0}
-	await _shot(out + "/v3-lift-inside.png", 60)
-	game.fake_input = {}
-	await _shot(out + "/v4-lift-flooding.png", 130)
-	u.trans = {}
-	u._enter_room(u.keys.find("N02B"))
-	game.fake_input = {"x": -1.0}
-	for i in 50:
-		await physics_frame
-	game.fake_input = {"alt": true}
-	await _shot(out + "/v5-seven-hatchet-men.png", 14)
-	u._enter_room(u.keys.find("N06"))
-	game.fake_input = {"swap": true}
-	await physics_frame
-	game.fake_input = {"x": 1.0}
-	for i in 40:
-		await physics_frame
-	game.fake_input = {"action": true}
-	await _shot(out + "/v6-detention-as-wang.png", 8)
-	game.fake_input = {}
+	await _shot(out + "/w3-cell.png", 40)
+	u.foes = []
+	u.waiting = []
+	await _shot(out + "/w4-cell-breached.png", 10)
 	game.show_under("rescue", game.world.entrance("U15"))
-	await _shot(out + "/v7-firepole.png", 30)
 	u = game.under
-	u._enter_room(u.keys.find("J1"))
-	game.fake_input = {"x": -1.0}
-	await _shot(out + "/v8-wedding-duel.png", 150)
-	u._enter_room(u.keys.find("I4"))
-	await _shot(out + "/v9-wedding-hall.png", 170)
+	u._enter_room(u.keys.find("I2"))
+	await _shot(out + "/w5-potion.png", 40)
+	u._enter_room(u.keys.find("WH"))
+	game.fake_input = {"x": 1.0}
+	await _shot(out + "/w6-wedding.png", 200)
+	game.fake_input = {}
+	u._enter_room(u.keys.find("J3"))
+	await _shot(out + "/w7-knife-room.png", 90)
+	u.boss["hp"] = 1
+	u._hit(u.boss, 5)
+	await _shot(out + "/w8-knife.png", 50)
+	u._enter_room(u.keys.find("K1"))
+	for i in 100:
+		await physics_frame
+	u._hit(u.boss, 99)
+	await _shot(out + "/w9-thunder.png", 40)
 	quit()
 
 
