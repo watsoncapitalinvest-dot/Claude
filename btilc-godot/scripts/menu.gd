@@ -12,6 +12,9 @@ var pressed := false
 var sprites := {}           # id -> Sprite2D
 var rects := {}             # id -> Rect2 in game canvas units
 var note: Label
+var level := "med"         # the difficulty picked, while the hero is being chosen
+var labels := {}            # the hero page has no button art yet, so its choices are plain text
+const HERO_TEXT := {"jack": "JACK BURTON\nstrong, clumsy, lucky", "wang": "WANG CHI\nfast and skilled"}
 
 
 func _ready() -> void:
@@ -40,6 +43,30 @@ func _show_page(p: String) -> void:
 	sprites = {}
 	rects = {}
 	note.text = ""
+	for l in labels.values():
+		l.queue_free()
+	labels = {}
+	if p == "hero":
+		ids = ["jack", "wang"]
+		var at := {"jack": "med", "wang": "hard", "play_as": "difficulty"}
+		for id in ["play_as", "jack", "wang"]:
+			var r: Array = layout["items"][at[id]]["rect_xywh"]
+			var l := Label.new()
+			l.position = Vector2(r[0], r[1]) * K
+			l.size = Vector2(r[2], r[3]) * K
+			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			l.text = "PLAY AS" if id == "play_as" else HERO_TEXT[id]
+			l.add_theme_font_size_override("font_size", 17)
+			l.add_theme_color_override("font_outline_color", Color.BLACK)
+			l.add_theme_constant_override("outline_size", 8)
+			add_child(l)
+			labels[id] = l
+			rects[id] = Rect2(l.position, l.size)
+		focus = 0
+		pressed = false
+		_paint()
+		return
 	ids = layout["main"] if p == "main" else layout["new_game"]["choices"]
 	var shown: Array = ids.duplicate()
 	if p != "main":
@@ -59,6 +86,8 @@ func _show_page(p: String) -> void:
 
 
 func _paint() -> void:
+	for id in labels:
+		labels[id].modulate = Color("d8b45a") if (ids.has(id) and ids[focus] == id) else Color(1, 1, 1, 0.75 if ids.has(id) else 1.0)
 	for id in sprites:
 		var files: Dictionary = layout["items"][id]["files"]
 		var state := "normal"
@@ -110,7 +139,9 @@ func move(by: int) -> void:
 
 
 func back() -> void:
-	if page != "main":
+	if page == "hero":
+		_show_page("new_game")
+	elif page != "main":
 		_show_page("main")
 
 
@@ -131,4 +162,8 @@ func activate() -> void:
 		"quit":
 			get_tree().quit()
 		_:
-			Game.new_game(id)
+			if page == "hero":
+				Game.new_game(level, id)
+			else:
+				level = id
+				_show_page("hero")

@@ -10,6 +10,7 @@ func _ready() -> void:
 	for p in pad:
 		_button(p[0], p[1], 34, "")
 	_button("action", Vector2(790, 450), 38, "Z")
+	_button("swap", Vector2(905, 300), 26, "C")
 	_button("jump", Vector2(870, 390), 38, "JUMP")
 	_button("alt", Vector2(790, 350), 30, "X")
 

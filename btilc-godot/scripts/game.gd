@@ -8,12 +8,19 @@ var under: UnderLogic = null
 var under_from: Dictionary = {}   # the map door of the room Jack went underground from
 ## Tests put a Dictionary here to drive the game without a keyboard.
 var fake_input = null
-## "easy", "med", "hard" or "call_the_president". Chosen on the menu; nothing reads it yet.
+## "easy", "med", "hard" or "call_the_president". Chosen on the menu.
 var difficulty := "med"
+## "jack" or "wang": who you play underground. The other one fights beside you.
+var hero := "jack"
+## The chapters finished in this game, by id. The second descent opens once the first is done.
+var done := {}
+## The doors gone through in this game, by id.
+var visited := {}
 
 var _prev_action := false
 var _prev_jump := false
 var _prev_alt := false
+var _prev_swap := false
 
 
 func _ready() -> void:
@@ -25,10 +32,10 @@ func _ready() -> void:
 func _setup_input() -> void:
 	var keys := {
 		"ui_left": [KEY_A], "ui_right": [KEY_D], "ui_up": [KEY_W], "ui_down": [KEY_S],
-		"action": [KEY_Z, KEY_J, KEY_ENTER], "jump": [KEY_SPACE, KEY_K], "alt": [KEY_X, KEY_L],
+		"action": [KEY_Z, KEY_J, KEY_ENTER], "jump": [KEY_SPACE, KEY_K], "alt": [KEY_X, KEY_L], "swap": [KEY_C, KEY_TAB],
 	}
 	keys["menu"] = [KEY_ESCAPE]
-	var pads := {"action": JOY_BUTTON_X, "jump": JOY_BUTTON_A, "alt": JOY_BUTTON_B, "menu": JOY_BUTTON_START}
+	var pads := {"action": JOY_BUTTON_X, "jump": JOY_BUTTON_A, "alt": JOY_BUTTON_B, "swap": JOY_BUTTON_Y, "menu": JOY_BUTTON_START}
 	for a in keys:
 		if not InputMap.has_action(a):
 			InputMap.add_action(a)
@@ -49,12 +56,14 @@ func read_input() -> Dictionary:
 	var a := Input.is_action_pressed("action")
 	var j := Input.is_action_pressed("jump")
 	var k := Input.is_action_pressed("alt")
+	var c := Input.is_action_pressed("swap")
 	var inp := {
 		"x": signf(snappedf(Input.get_axis("ui_left", "ui_right"), 1.0)),
 		"y": signf(snappedf(Input.get_axis("ui_up", "ui_down"), 1.0)),
 		"action": a and not _prev_action, "jump": j and not _prev_jump, "alt": k and not _prev_alt,
-		"jump_held": j,
+		"jump_held": j, "swap": c and not _prev_swap,
 	}
+	_prev_swap = c
 	_prev_action = a
 	_prev_jump = j
 	_prev_alt = k
@@ -74,9 +83,13 @@ func show_menu() -> void:
 	main.add_child(s)
 
 
-func new_game(level: String) -> void:
+func new_game(level: String, who := "jack") -> void:
 	difficulty = level
+	hero = who
+	done = {}
+	visited = {}
 	world.reset()
+	# The first scene: at the market with the truck, and the two of them drive out to the airport together.
 	show_world()
 
 
@@ -92,6 +105,7 @@ func show_world() -> void:
 
 
 func show_interior(entrance: Dictionary, at_mark := 0) -> void:
+	visited[entrance["id"]] = true
 	var s := _swap("res://scripts/room.gd")
 	s.entrance = entrance
 	s.at_mark = at_mark
@@ -104,29 +118,51 @@ func leave_interior(entrance: Dictionary) -> void:
 	show_world()
 
 
-## Down from a room: the route that starts at this room's marked way down, if the pack gives one.
-func route_from(room_id: String, mark: int) -> String:
-	var routes: Dictionary = (load("res://data/underworld.json") as JSON).data["routes"]
-	for id in routes:
-		if routes[id]["from_room"] == room_id and int(routes[id]["from_mark"]) == mark:
+func _chapters() -> Dictionary:
+	return (load("res://data/underworld.json") as JSON).data["chapters"]
+
+
+## The chapter whose way down is at this marker of this room, whether or not it is open yet.
+func chapter_at(room_id: String, mark: int) -> String:
+	var all := _chapters()
+	for id in all:
+		if all[id]["from_room"] == room_id and int(all[id]["from_mark"]) == mark:
 			return id
 	return ""
 
 
-func show_under(route_id: String, from_entrance: Dictionary) -> void:
-	under = UnderLogic.open(route_id, difficulty)
+## The same, but only once the chapter before it is finished.
+func route_from(room_id: String, mark: int) -> String:
+	var id := chapter_at(room_id, mark)
+	if id == "" or (_chapters()[id]["needs"] != "" and not done.has(_chapters()[id]["needs"])):
+		return ""
+	return id
+
+
+func show_under(chapter_id: String, from_entrance: Dictionary) -> void:
+	under = UnderLogic.open(chapter_id, difficulty, hero)
 	under_from = from_entrance
 	var s := _swap("res://scripts/under.gd")
 	main.add_child(s)
 
 
-## Out of the underground: back up where he went down, or out at the far end of the route.
+## Out of the underground: back up where he went down, or out at the far end of the chapter.
 func leave_under(how: String) -> void:
-	var route: Dictionary = under.route
+	var chapter: Dictionary = under.chapter
+	hero = under.hero.kind
 	if how == "back":
-		show_interior(under_from, int(route["from_mark"]))
-	elif route["ends"].has("room"):
-		show_interior(world.entrance(route["ends"]["room"]), int(route["ends"]["mark"]))
+		show_interior(under_from, int(chapter["from_mark"]))
 	else:
-		world.place_at_entrance(route["ends"]["street"])
-		show_world()
+		done[under.chapter_id] = true
+		show_interior(world.entrance(chapter["ends"]["room"]), int(chapter["ends"]["mark"]))
+
+
+## What the story is waiting for, shown on the map. Script order: the airport, then under the Wing Kong, then Egg's.
+func objective() -> String:
+	if not visited.has("X03"):
+		return "Drive Wang to the airport"
+	if not done.has("wing_kong"):
+		return "Find a way in at the Wing Kong"
+	if not done.has("rescue"):
+		return "Egg Shen knows another way down"
+	return ""

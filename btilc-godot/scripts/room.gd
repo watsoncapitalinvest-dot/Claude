@@ -98,6 +98,9 @@ func _sync() -> void:
 		if way_down != "":
 			hint.text = logic.near["label"] + "  —  Z: go down"
 		else:
-			hint.text = logic.near["label"] + ("  (the way down — not built yet)" if logic.near["future"] else "")
+			if Game.chapter_at(entrance["id"], int(logic.near["number"])) != "":
+				hint.text = logic.near["label"] + "  —  not yet: the Wing Kong comes first"
+			else:
+				hint.text = logic.near["label"] + ("  (not built yet)" if logic.near["future"] else "")
 	else:
 		hint.text = ""

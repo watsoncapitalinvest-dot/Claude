@@ -51,6 +51,9 @@ func _ready() -> void:
 	add_child(ui)
 	place = _label(ui, Vector2(16, 12), 20)
 	hint = _label(ui, Vector2(16, 500), 16)
+	var goal := _label(ui, Vector2(16, 36), 16)
+	goal.text = Game.objective()
+	goal.add_theme_color_override("font_color", Color("d8b45a"))
 	ui.add_child(TouchControls.new())
 
 	_sync()
