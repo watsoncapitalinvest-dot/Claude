@@ -51,6 +51,14 @@ Each of these is mine, not the handoff's. Say the word and any of them changes.
 - **U04 has a door on the map and no room in the pack.** It says "locked".
 - Jack is drawn over everything; he never walks behind furniture.
 
+## The cast
+- The whole Lo Pan and Three Storms pack is in `cast/`, unaltered.
+- Four of them stand in rooms. **Who stands where is my choice** — one line each in `data/cast.json`, move or delete any:
+  David Lo Pan (elder) and Lightning in the Wing Kong Exchange lobby, Thunder in the receiving department, Rain in the White Tiger parlor.
+- They do not move or fight. They turn to face Jack (the pack has eight overhead facings and no overhead walk frames), he cannot walk through them, and standing close names them on screen.
+- Sorcerer Lo Pan is not placed anywhere: he belongs underground. Everything side-view in the pack (walks, attacks, the crossed-pinky gesture) is stored and unused until the underworld.
+- Nobody stands on the street map.
+
 ## Not built, and why
 - **No enemies, roadblocks or pickups** on the map or in the rooms. No art or design for them was supplied.
 - **Nothing underground.** The side-view code and Jack's side sheet (`scripts/interior.gd`, `interior_logic.gd`, `lantern/side.*`) are still in the project, unused, for when it is.

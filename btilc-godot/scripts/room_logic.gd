@@ -14,6 +14,11 @@ var pos := Vector2.ZERO
 var dir := 0                  # 0 up, 1 right, 2 down, 3 left
 var moving := false
 var near: Dictionary = {}     # the marked feature Jack is standing by, if any
+var people: Array = []        # who is standing in this room: {id, name, pos, facing}
+var near_person: Dictionary = {}
+
+var _block := Vector2(12, 8)
+var _notice := 46.0
 
 var _half := Vector2(7, 5)
 var _speed := 120.0
@@ -25,6 +30,7 @@ static func open(room_id: String) -> RoomLogic:
 	var r := RoomLogic.new()
 	var tex: Texture2D = load("res://" + all["rooms"][room_id]["mask"])
 	r.setup(room_id, all, tex.get_image())
+	r.add_people((load("res://data/cast.json") as JSON).data)
 	return r
 
 
@@ -47,6 +53,26 @@ func setup(room_id: String, all: Dictionary, mask: Image) -> void:
 	dir = 0
 
 
+## Stand the cast in the room. They do not move; they turn to face Jack and he walks round them.
+func add_people(cast: Dictionary) -> void:
+	_block = Vector2(cast["block_half"][0], cast["block_half"][1])
+	_notice = cast["notice_radius"]
+	for c in cast["people"]:
+		if c["room"] == id:
+			people.append({"id": c["id"], "name": c["name"], "pos": Vector2(c["x"], c["y"]), "facing": 4})
+	_face_people()
+
+
+func _face_people() -> void:
+	near_person = {}
+	for c in people:
+		var to: Vector2 = pos - c["pos"]
+		if to.length() > 4.0:
+			c["facing"] = WorldLogic.heading(to)
+		if near_person.is_empty() and to.length() <= _notice:
+			near_person = c
+
+
 func _bit(x: float, y: float) -> bool:
 	var ix := int(floor(x))
 	var iy := int(floor(y))
@@ -54,6 +80,10 @@ func _bit(x: float, y: float) -> bool:
 
 
 func foot_ok(p: Vector2) -> bool:
+	for c in people:
+		var d: Vector2 = (p - c["pos"]).abs()
+		if d.x < _block.x + _half.x and d.y < _block.y + _half.y:
+			return false
 	return _bit(p.x - _half.x, p.y - _half.y) and _bit(p.x + _half.x, p.y - _half.y) \
 		and _bit(p.x - _half.x, p.y + _half.y) and _bit(p.x + _half.x, p.y + _half.y)
 
@@ -79,6 +109,7 @@ func step(delta: float, inp: Dictionary) -> bool:
 		if m.y != 0 and foot_ok(pos + Vector2(0, m.y)):
 			pos.y += m.y
 			moving = true
+	_face_people()
 	near = {}
 	for mk in info["marks"]:
 		# markers sit on the furniture itself, so "by it" is as near as the floor gets, and a bit

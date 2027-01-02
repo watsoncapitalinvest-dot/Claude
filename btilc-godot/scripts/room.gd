@@ -5,6 +5,7 @@ var entrance: Dictionary = {}
 var logic: RoomLogic
 var jack: AnimatedSprite2D
 var hint: Label
+var figures: Array = []   # one Sprite2D per person in the room, in logic.people order
 
 
 func _ready() -> void:
@@ -22,6 +23,16 @@ func _ready() -> void:
 	art.texture = load("res://" + logic.info["art"])
 	art.centered = false
 	stage.add_child(art)
+	var cast: Dictionary = (load("res://data/cast.json") as JSON).data
+	for c in logic.people:
+		var f := Sprite2D.new()
+		f.texture = load("res://cast/%s_overhead.png" % c["id"])  # eight headings in a row, clockwise from north
+		f.region_enabled = true
+		f.offset = Vector2(0, 64 - 120)
+		f.scale = Vector2(cast["sprite_scale"], cast["sprite_scale"])
+		f.position = c["pos"]
+		stage.add_child(f)
+		figures.append(f)
 	jack = AnimatedSprite2D.new()
 	jack.sprite_frames = load("res://lantern/overhead.tres")
 	jack.offset = Vector2(0, 64 - 120)  # feet pivot, as on the map
@@ -55,6 +66,12 @@ func _physics_process(delta: float) -> void:
 
 func _sync() -> void:
 	jack.position = logic.pos
+	jack.z_index = 2
+	for i in figures.size():
+		var c: Dictionary = logic.people[i]
+		figures[i].region_rect = Rect2(c["facing"] * 128, 0, 128, 128)
+		# whoever is lower on screen is drawn in front
+		figures[i].z_index = 3 if c["pos"].y > logic.pos.y else 1
 	var clip: String = ["north", "east", "south", "west"][logic.dir]
 	if jack.animation != clip:
 		jack.animation = clip
@@ -66,6 +83,8 @@ func _sync() -> void:
 		jack.frame = 0
 	if logic.at_threshold():
 		hint.text = "%s — keep walking to leave" % logic.info["threshold"]["label"]
+	elif not logic.near_person.is_empty():
+		hint.text = logic.near_person["name"]
 	elif not logic.near.is_empty():
 		hint.text = logic.near["label"] + ("  (the way down — not built yet)" if logic.near["future"] else "")
 	else:

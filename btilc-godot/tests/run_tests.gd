@@ -16,7 +16,7 @@ var grid := PackedByteArray()       # where Jack's feet fit, on the coarse grid
 func _initialize() -> void:
 	wl = WorldLogic.load_default()
 	_build_grid()
-	for t in ["test_data", "test_walk_rules", "test_every_door", "test_rooms", "test_truck", "test_drive_to_chinatown", "test_fifty_random_runs", "test_real_scenes"]:
+	for t in ["test_data", "test_walk_rules", "test_every_door", "test_rooms", "test_cast", "test_truck", "test_drive_to_chinatown", "test_fifty_random_runs", "test_real_scenes"]:
 		var before := failures.size()
 		var t0 := Time.get_ticks_msec()
 		var note = await call(t)
@@ -284,6 +284,40 @@ func room_walk(room: RoomLogic, goal: Vector2) -> bool:
 		if idle > 120:
 			return false
 	return true
+
+
+## The cast: each stands on open floor, is solid, is named when Jack is close, and turns to face him.
+func test_cast():
+	var cast: Dictionary = (load("res://data/cast.json") as JSON).data
+	var seen := 0
+	for c in cast["people"]:
+		var tag: String = "%s in %s" % [c["id"], c["room"]]
+		check(wl.rooms.has(c["room"]), "%s: no such room" % tag)
+		check(ResourceLoader.exists("res://cast/%s_overhead.png" % c["id"]), "%s: no overhead sheet" % tag)
+		var bare := RoomLogic.new()
+		bare.setup(c["room"], (load("res://data/rooms.json") as JSON).data, (load("res://" + wl.rooms[c["room"]]["mask"]) as Texture2D).get_image())
+		var at := Vector2(c["x"], c["y"])
+		check(bare.foot_ok(at), "%s: placed inside furniture or a wall at %s" % [tag, at])
+		var room := RoomLogic.open(c["room"])
+		check(room.foot_ok(room.pos), "%s: stands where Jack comes in" % tag)
+		check(not room.foot_ok(at), "%s: Jack can stand inside them" % tag)
+		# walk up from each side: named, faced, and never overlapped
+		for side in [Vector2(0, 30), Vector2(30, 0), Vector2(0, -30), Vector2(-30, 0)]:
+			if not bare.foot_ok(at + side):
+				continue
+			if not check(room_walk(room, at + side), "%s: could not walk up to them from %s, stopped at %s" % [tag, side, room.pos]):
+				continue
+			var p: Dictionary = {}
+			for q in room.people:
+				if q["id"] == c["id"]:
+					p = q
+			check(room.near_person.get("id", "") == c["id"], "%s: standing beside them and not told who it is" % tag)
+			check(p["facing"] == WorldLogic.heading(room.pos - at), "%s: not facing Jack (facing %d)" % [tag, p["facing"]])
+			for i in 40:
+				room.step(DT, {"x": -signf(side.x), "y": -signf(side.y)})
+			check(room.pos.distance_to(at) > 10.0 and room.foot_ok(room.pos), "%s: Jack walked through them to %s" % [tag, room.pos])
+		seen += 1
+	return "%d people placed, each walked up to, named, facing Jack and solid" % seen
 
 
 ## Every room: walk from the door to each marked feature its floor reaches, then back out of the door.

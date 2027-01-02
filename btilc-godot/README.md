@@ -32,6 +32,7 @@ Walk into the truck to get in. Stand at a door and push toward it to go in; walk
   `python3 tools/build_upperworld.py <path to BTILC_Current>`
 - `scripts/world_logic.gd` — every rule of the map, no nodes in it. `scripts/upper_world.gd` draws it.
 - `rooms/`, `masks/rooms/`, `data/rooms.json` — the twelve top-down rooms; masks and data are **generated** by `python3 tools/build_rooms.py <path to Interiors>`, which holds each room's floor plan.
+- `cast/` — the Lo Pan and Three Storms pack, unaltered. `data/cast.json` says who stands in which room.
 - `scripts/room_logic.gd`, `room.gd` — the rules and the screen for a room.
 - `scripts/interior_logic.gd`, `interior.gd` — side-view code, unused until the underworld.
 - `DECISIONS.md` — every call made without being told, so each can be overruled.

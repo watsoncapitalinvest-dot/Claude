@@ -26,7 +26,7 @@ func _initialize() -> void:
 	game.world.hold_entrance = ""
 	game.fake_input = {"x": 0.0, "y": -1.0}
 	await _shot(out + "/4-inside.png", 12)
-	for id in ["U07", "U15", "X03"]:
+	for id in ["U11", "U08", "U12"]:
 		game.show_interior(game.world.entrance(id))
 		game.fake_input = {"x": 0.0, "y": -1.0}
 		await _shot(out + "/5-room-%s.png" % id, 40)
