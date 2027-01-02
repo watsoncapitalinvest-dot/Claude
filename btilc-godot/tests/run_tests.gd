@@ -515,7 +515,21 @@ func test_under_data():
 		for a in b["attacks"]:
 			for side in ["left", "right"]:
 				check(ResourceLoader.exists("res://cast/attacks/%s_%s.png" % [a["strip"], side]), "%s: no %s strip for %s" % [b["id"], side, a["strip"]])
-	check(rooms == 38, "expected 38 rooms in the two chapters, found %d" % rooms)
+	for id in all["foe_types"]:
+		var t: Dictionary = all["foe_types"][id]
+		for side in ["L", "R"]:
+			check(ResourceLoader.exists("res://%s/side_%s.png" % [t["art"]["dir"], side]), "%s: no side sheet" % id)
+			for a in t["attacks"]:
+				check(ResourceLoader.exists("res://%s/%s_%s.png" % [t["art"]["dir"], a["strip"], side]), "%s: no %s strip" % [id, a["strip"]])
+	for who in UnderLogic.HEROES:
+		var def: Dictionary = UnderLogic.HEROES[who]
+		var dir: String = root.get_node("Game").get_script().resource_path.get_base_dir().get_base_dir() + "/round2/Heroes/" + ("Jack_Additions" if who == "jack" else "Wang_Fedora") + "/"
+		var clips: Array = ["miss", "lucky"] if who == "jack" else []
+		for a in def["light"] + [def["heavy"]] + ([def["air"]] if not def["air"].is_empty() else []):
+			clips.append(a["clip"])
+		for c in clips:
+			check(ResourceLoader.exists(dir + c + "_R.png") and ResourceLoader.exists(dir + c + "_L.png"), "%s: no strip for %s" % [who, c])
+	check(rooms == 44, "expected 44 rooms in the two chapters, found %d" % rooms)
 	return "%d rooms in two chapters, %d ledges, each with something to jump from" % [rooms, ledges]
 
 
@@ -538,10 +552,9 @@ func _settle(u: UnderLogic) -> void:
 
 func test_under_moves():
 	var u := UnderLogic.open("wing_kong", "med", "jack")
-	check(u.in_transition() and u.trans["phase"] == "ride" and u.fade() == 1.0, "the chapter does not open inside the lift")
 	_settle(u)
 	var h := u.hero
-	check(u.room["key"] == "A1" and u.on_floor(h) and is_equal_approx(h.pos.x, 385.0), "does not step out of the lift in A1: %s" % h.pos)
+	check(u.room["key"] == "N01" and u.on_floor(h) and is_equal_approx(h.pos.x, 90.0), "does not start at the foot of the stairs in the Ho Tai storeroom: %s" % h.pos)
 	check(u.partner.kind == "wang" and u.party.is_empty(), "Jack's partner should be Wang, and nobody else on the first descent")
 	# Jump heights: Jack's, a tapped one, and Wang's, which is higher.
 	var tops := {}
@@ -561,31 +574,33 @@ func test_under_moves():
 		u.step(DT, {})
 		top = minf(top, h.pos.y)
 	check(u.floor_y - top < tops["jack"] * 0.6, "a tapped jump is not shorter: %.0f" % (u.floor_y - top))
-	# Up the two ledges in A1 with real input: lane -> (42..194, 356) -> (200..324, 260), then off.
-	h.pos.x = 120.0
-	u.step(DT, {"jump": true, "jump_held": true})
-	_idle(u, 80, {"jump_held": true})
-	check(is_equal_approx(h.pos.y, 356.0) and u.on_floor(h), "did not land on A1's lower ledge: %s" % h.pos)
-	h.pos.x = 186.0
-	u.step(DT, {"jump": true, "jump_held": true, "x": 1.0})
-	for i in 80:
-		u.step(DT, {"jump_held": true, "x": 1.0 if h.pos.x < 250.0 else 0.0})
-	check(is_equal_approx(h.pos.y, 260.0), "did not get from the lower ledge to the upper one: %s" % h.pos)
-	_idle(u, 120, {"x": 1.0})
-	check(is_equal_approx(h.pos.y, u.floor_y), "did not fall back to the lane: %s" % h.pos)
-	# The way back up is at the lift, and only when up is pressed.
+	# The way back up is at the stairs, and only when up is pressed.
+	check(_idle(u, 30, {}) == "" and u.hint.contains("back up"), "standing at the stairs: '%s'" % u.hint)
 	var v2 := UnderLogic.open("wing_kong", "med", "jack")
 	_settle(v2)
-	check(_idle(v2, 30, {}) == "" and v2.hint.contains("back up"), "standing at the lift: '%s'" % v2.hint)
-	check(_idle(v2, 5, {"y": -1.0}) == "back", "pressing up at the lift did not go back up")
-	# Out of the open end of A1 into the flooded chamber: no turning round, and he is swimming.
-	var got := ""
+	check(_idle(v2, 5, {"y": -1.0}) == "back", "pressing up at the stairs did not go back up")
+	# Through the storeroom door: nothing at the far wall until he is at the door and presses up.
 	for i in 400:
-		got = u.step(DT, {"x": 1.0})
-		if u.room["key"] != "A1":
-			break
+		u.step(DT, {"x": signf(716.0 - h.pos.x) if absf(716.0 - h.pos.x) > 8.0 else 0.0})
+	check(u.room["key"] == "N01" and u.hint.contains("Door"), "no prompt at the storeroom door: '%s'" % u.hint)
+	u.step(DT, {"y": -1.0})
 	_settle(u)
-	check(got == "" and u.room["key"] == "A2" and h.state == "swim", "walking out of A1 did not lead into A2 swimming: %s %s" % [u.room["key"], h.state])
+	check(u.room["key"] == "N02", "the door did not lead to the dusty storeroom")
+	# The lift behind the wall: it is ridden, with its own paintings, and the water comes up in it.
+	for i in 400:
+		u.step(DT, {"x": signf(700.0 - h.pos.x) if absf(700.0 - h.pos.x) > 8.0 else 0.0})
+	u.step(DT, {"y": -1.0})
+	var rode := 0
+	var flooded := false
+	for i in 600:
+		u.step(DT, {})
+		if u.in_transition() and u.trans["phase"] == "ride":
+			rode += 1
+			flooded = flooded or (u.trans["floods"] and u.trans["inside"].size() == 2)
+		if not u.in_transition():
+			break
+	check(rode > 150 and flooded, "the lift was not ridden from the inside with the water coming up (%d ticks)" % rode)
+	check(u.room["key"] == "A2" and h.state == "swim", "the lift did not flood them out into the Upside-Down Hell: %s %s" % [u.room["key"], h.state])
 	var x0 := h.pos.x
 	_idle(u, 60, {"x": 1.0})
 	check(h.pos.x - x0 > 100.0 and h.pos.x - x0 < 140.0, "swim speed: %.0f px in a second" % (h.pos.x - x0))
@@ -594,6 +609,18 @@ func test_under_moves():
 	_idle(u, 400, {"y": -1.0})
 	_settle(u)
 	check(u.room["key"] == "A3" and h.state != "swim" and is_equal_approx(h.pos.y, u.floor_y), "the surface did not lead to A3: %s %s" % [u.room["key"], h.state])
+	# Ledges: up onto the lowest one in this room from the lane, with a real jump, and back off it.
+	var low: Array = []
+	for l in u.room["ledges"]:
+		if u.floor_y - l[1] <= 142.0 and (low.is_empty() or l[1] > low[1]):
+			low = l
+	if check(not low.is_empty(), "A3 has no ledge to test a jump on"):
+		h.pos.x = low[0] + low[2] * 0.5
+		u.step(DT, {"jump": true, "jump_held": true})
+		_idle(u, 80, {"jump_held": true})
+		check(is_equal_approx(h.pos.y, low[1]) and u.on_floor(h), "did not land on the ledge at %s: %s" % [low, h.pos])
+		_idle(u, 200, {"x": -1.0})
+		check(is_equal_approx(h.pos.y, u.floor_y), "did not fall back to the lane: %s" % h.pos)
 	# The ladder: nothing happens until he is at it and presses up; then he climbs out of the top.
 	check(_idle(u, 20, {"y": -1.0}) == "" and u.room["key"] == "A3" and not u.in_transition(), "pressing up away from the ladder did something")
 	for i in 300:
@@ -611,7 +638,7 @@ func test_under_moves():
 	# time and about a third of those land anyway.
 	u = UnderLogic.open("wing_kong", "med", "jack")
 	_settle(u)
-	u._enter_room(u.keys.find("B4"))
+	u._enter_room(u.keys.find("N05"))
 	h = u.hero
 	var th: Dictionary = u.boss
 	check(not th.is_empty() and th["def"]["id"] == "thunder" and th["state"] == "wait" and not u.clear(), "Thunder is not holding the Iron Basin")
@@ -619,7 +646,7 @@ func test_under_moves():
 	check(u.fighting(), "Thunder did not come alive when Jack walked in")
 	h.pos.x = 30.0 if u.room["west"] else 738.0
 	_idle(u, 30, {"x": float(u.flow())})
-	check(u.room["key"] == "B4" and not u.in_transition(), "walked out of the Iron Basin past Thunder")
+	check(u.room["key"] == "N05" and not u.in_transition(), "walked out of the Iron Basin past Thunder")
 	u.partner.rest = 9999.0   # Wang stands back while the hits are measured
 	u.safe_t = 9999.0
 	th["hp"] = 100000
@@ -655,7 +682,7 @@ func test_under_moves():
 	# Wang: three presses are three different hits, 1 + 1 + 2, faster than one of Jack's big punches; a flying kick.
 	u = UnderLogic.open("wing_kong", "med", "wang")
 	_settle(u)
-	u._enter_room(u.keys.find("B4"))
+	u._enter_room(u.keys.find("N05"))
 	h = u.hero
 	th = u.boss
 	check(u.partner.kind == "jack" and u.max_hp < 12, "Wang's partner should be Jack, and Wang takes less")
@@ -676,7 +703,7 @@ func test_under_moves():
 		while h.state == "attack" and ticks < 200:
 			u.step(DT, {})
 			ticks += 1
-	check(clips == ["punch", "kick", "special"], "Wang's three presses were %s" % [clips])
+	check(clips == ["combo1", "combo2", "combo3"], "Wang's three presses were %s" % [clips])
 	check(1000 - th["hp"] == 4, "the combo did %d" % (1000 - th["hp"]))
 	check(ticks * DT < 1.0, "the combo took %.2f s" % (ticks * DT))
 	th["hp"] = 1000
@@ -686,7 +713,7 @@ func test_under_moves():
 	u.step(DT, {"jump": true, "jump_held": true})
 	_idle(u, 6, {"jump_held": true})
 	u.step(DT, {"action": true, "jump_held": true})
-	check(h.state == "attack" and h.atk["clip"] == "special" and h.vel.x > 300.0, "no flying kick in the air")
+	check(h.state == "attack" and h.atk["clip"] == "flying_kick" and h.vel.x > 300.0, "no flying kick in the air")
 	_idle(u, 60, {"jump_held": true})
 	check(1000 - th["hp"] == 2, "the flying kick did %d" % (1000 - th["hp"]))
 
@@ -725,6 +752,30 @@ func test_under_moves():
 			break
 	check(h.state == "down", "Jack was never knocked down")
 	_idle(u, 110, {})
+	# Ordinary men: seven come through the storeroom door, three in the room at a time, one swinging at a time.
+	var w := UnderLogic.open("wing_kong", "med", "jack")
+	_settle(w)
+	w._enter_room(w.keys.find("N02B"))
+	check(w.foes.size() == 3 and w.waiting.size() == 4 and not w.clear(), "the storeroom should open with three of seven in it: %d + %d" % [w.foes.size(), w.waiting.size()])
+	w.safe_t = 9999.0
+	var most := 0
+	var swinging := 0
+	for i in 60 * 90:
+		w.safe_t = 9999.0
+		w.step(DT, _under_bot(w))
+		var up := 0
+		var sw := 0
+		for f in w.foes:
+			if w.alive(f):
+				up += 1
+			if f["state"] in ["windup", "strike"]:
+				sw += 1
+		most = maxi(most, up)
+		swinging = maxi(swinging, sw)
+		if w.clear():
+			break
+	check(w.clear() and w.foes.size() == 7 and w.defeated.has("N02B"), "the seven were not all put down: %d came in, %d waiting" % [w.foes.size(), w.waiting.size()])
+	check(most == 3 and swinging == 1, "at most %d standing and %d swinging at once" % [most, swinging])
 	check(u.hp == u.max_hp and u.room["key"] == "K3" and u.boss["state"] == "wait" and is_equal_approx(h.pos.x, u.entry_x()), "being beaten did not restart the room")
 	return "jumps %.0f / %.0f px, ledges, doors, ladder, swimming; big punch missed %.0f%%, %.0f%% of those by accident; Wang's combo; duck; defeat" % [tops["jack"], tops["wang"], miss * 100.0, lucky * 100.0]
 
@@ -736,13 +787,16 @@ func _under_bot(u: UnderLogic) -> Dictionary:
 	if u.in_transition():
 		return {}
 	if not u.clear():
-		var b: Dictionary = u.boss
+		var b: Dictionary = u.nearest_foe(h.pos.x)
+		for f in u.foes:
+			if f["state"] in ["windup", "strike"]:
+				b = f   # whoever is about to swing is the one to deal with
+		if b.is_empty():
+			return {}
 		var dx: float = b["pos"].x - h.pos.x
 		var toward := signf(dx)
 		if b["state"] in ["wait"]:
 			return {"x": float(u.flow())}
-		if b["state"] == "dying":
-			return {}
 		if b["state"] in ["windup", "strike"]:
 			# duck what is aimed at the head; step through to his back for the rest
 			if b["def"]["attacks"][b["attack"] % b["def"]["attacks"].size()].get("high", false):
@@ -757,11 +811,11 @@ func _under_bot(u: UnderLogic) -> Dictionary:
 			return {"x": toward}
 		if h.facing != int(toward):
 			return {"x": toward}
-		if b["state"] != "recover":
+		if b["boss"] and b["state"] != "recover":
 			return {}
 		if h.kind == "wang":
 			return {"action": true}
-		return {"alt": true} if b["t"] < 0.1 else {"action": true}
+		return {"alt": true} if (b["t"] < 0.1 or not b["boss"]) else {"action": true}
 	var ex: Dictionary = u.room["exit"]
 	match ex["kind"]:
 		"edge":
@@ -775,7 +829,7 @@ func _under_bot(u: UnderLogic) -> Dictionary:
 ## Both chapters, start to finish, as Jack and as Wang, on every difficulty, with real input and nothing skipped.
 func test_under_routes():
 	var notes: Array[String] = []
-	var fought := {"wing_kong": 1, "rescue": 4}
+	var fought := {"wing_kong": 7, "rescue": 8}
 	for cid in ["wing_kong", "rescue"]:
 		for who in ["jack", "wang"]:
 			var times: Array[String] = []
@@ -838,8 +892,9 @@ func test_under_random():
 					return null
 			if not check(u.hp >= 0 and u.hp <= u.max_hp, "run %d: hp %d" % [run, u.hp]):
 				return null
-			if not u.boss.is_empty() and not check(u.boss["pos"].x >= 0.0 and u.boss["pos"].x <= 768.0, "run %d: %s left his room" % [run, u.boss["def"]["name"]]):
-				return null
+			for f in u.foes:
+				if not check(f["pos"].x >= 0.0 and f["pos"].x <= 768.0, "run %d: %s left the room" % [run, f["def"]["name"]]):
+					return null
 			for m in u.party:
 				if not check(m["pos"].x >= 0.0 and m["pos"].x <= 768.0 and m["pos"].y <= u.floor_y + 0.5, "run %d: %s at %s" % [run, m["id"], m["pos"]]):
 					return null
@@ -999,11 +1054,11 @@ func test_real_scenes():
 	game.fake_input = {"x": 0.0, "y": 0.0, "action": true}
 	for i in 4:
 		await physics_frame
-	check(game.screen.get_script().resource_path.ends_with("under.gd") and game.under.room["key"] == "A1" and game.under.hero.kind == "wang", "the lift did not go down to A1 as Wang")
+	check(game.screen.get_script().resource_path.ends_with("under.gd") and game.under.room["key"] == "N01" and game.under.hero.kind == "wang", "the way down did not lead to the Ho Tai storeroom as Wang")
 	game.fake_input = {}
 	for i in 240:
 		await physics_frame
-	check(not game.under.in_transition(), "the lift ride never ended")
+	check(not game.under.in_transition(), "never arrived in the storeroom")
 	var wang_hp: int = game.under.hp
 	game.fake_input = {"swap": true}
 	await physics_frame

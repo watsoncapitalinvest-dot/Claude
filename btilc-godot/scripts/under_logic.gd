@@ -20,16 +20,16 @@ const LEVELS := {"easy": [0.7, 0.5, 1.4], "med": [1.0, 1.0, 1.0], "hard": [1.4, 
 ## a third of those misses floor the man anyway. Wang: a three-hit combo, a kick that never misses, a flying kick.
 ## Reach is in the sheet's own pixels and grows with how big the figures are drawn.
 const HEROES := {
-	"jack": {"name": "Jack Burton", "sheet": "", "speed": 215.0, "jump": 740.0, "hp": 12,
-		"light": [{"clip": "punch", "time": 0.34, "from": 0.08, "to": 0.24, "reach": 50.0, "damage": 1}],
-		"heavy": {"clip": "kick", "time": 0.62, "from": 0.2, "to": 0.42, "reach": 66.0, "damage": 4, "whiff": 0.25, "luck": 0.35},
+	"jack": {"name": "Jack Burton", "speed": 215.0, "jump": 740.0, "hp": 12,
+		"light": [{"clip": "jab", "time": 0.34, "from": 0.08, "to": 0.24, "reach": 50.0, "damage": 1}],
+		"heavy": {"clip": "big_punch", "time": 0.62, "from": 0.2, "to": 0.42, "reach": 66.0, "damage": 4, "whiff": 0.25, "luck": 0.35},
 		"air": {}, "rest": 0.9},
-	"wang": {"name": "Wang Chi", "sheet": "allies/Wang_Chi/side.png", "speed": 275.0, "jump": 800.0, "hp": 8,
-		"light": [{"clip": "punch", "time": 0.22, "from": 0.05, "to": 0.16, "reach": 48.0, "damage": 1},
-			{"clip": "kick", "time": 0.26, "from": 0.06, "to": 0.2, "reach": 60.0, "damage": 1},
-			{"clip": "special", "time": 0.4, "from": 0.1, "to": 0.32, "reach": 74.0, "damage": 2}],
-		"heavy": {"clip": "kick", "time": 0.34, "from": 0.08, "to": 0.24, "reach": 64.0, "damage": 2},
-		"air": {"clip": "special", "time": 0.45, "from": 0.05, "to": 0.4, "reach": 70.0, "damage": 2, "dash": 380.0}, "rest": 0.35},
+	"wang": {"name": "Wang Chi", "speed": 275.0, "jump": 800.0, "hp": 8,
+		"light": [{"clip": "combo1", "time": 0.22, "from": 0.05, "to": 0.16, "reach": 48.0, "damage": 1},
+			{"clip": "combo2", "time": 0.26, "from": 0.06, "to": 0.2, "reach": 60.0, "damage": 1},
+			{"clip": "combo3", "time": 0.4, "from": 0.1, "to": 0.32, "reach": 74.0, "damage": 2}],
+		"heavy": {"clip": "spin_kick", "time": 0.34, "from": 0.08, "to": 0.24, "reach": 64.0, "damage": 2},
+		"air": {"clip": "flying_kick", "time": 0.45, "from": 0.05, "to": 0.4, "reach": 70.0, "damage": 2, "dash": 380.0}, "rest": 0.35},
 }
 
 
@@ -76,7 +76,10 @@ var hero: Fighter
 var partner: Fighter
 var party: Array = []         # Egg and the fighters: {id, pos, facing, state, t, cool, slot}
 var people: Array = []        # whoever stands in this room and is not fought
-var boss: Dictionary = {}     # whoever holds this room, if anyone
+var boss: Dictionary = {}     # the named one who holds this room, if anyone; he is one of foes
+var foes: Array = []          # everyone to be fought in this room who has come in so far
+var waiting: Array = []       # the kinds still to come in, as the ones before them go down
+var had_foes := false
 var defeated := {}
 var hp := 10
 var max_hp := 10
@@ -178,20 +181,55 @@ func _enter_room(i: int) -> void:
 		if p["room"] == room["key"]:
 			people.append(p)
 	boss = {}
-	for b in data["bosses"]:
-		if b["room"] == room["key"] and not defeated.has(b["room"]):
-			var full := int(ceil(b["hp"] * LEVELS[level][0]))
-			boss = {"def": b, "pos": Vector2(clampf(384.0 + 200.0 * flow(), 60.0, 708.0), floor_y), "facing": -flow(),
-				"hp": full, "max_hp": full, "state": "wait", "t": 0.0, "attack": 0, "hit_done": false, "flash": 0.0}
+	foes = []
+	waiting = []
+	if not defeated.has(room["key"]):
+		for b in data["bosses"]:
+			if b["room"] == room["key"]:
+				boss = _foe(b, true)
+				foes.append(boss)
+		waiting = room["foes"].duplicate()
+		while foes.size() < 3 and not waiting.is_empty():
+			foes.append(_foe(data["foe_types"][waiting.pop_front()], false))
+	had_foes = not foes.is_empty()
+
+
+func _foe(def: Dictionary, is_boss: bool) -> Dictionary:
+	var full := int(ceil(def["hp"] * LEVELS[level][0])) if is_boss else int(def["hp"])
+	var n := foes.size()
+	var x := clampf(384.0 + flow() * (200.0 + n * 56.0), 60.0, 708.0) if room_t == 0.0 else (708.0 if flow() > 0 else 60.0)
+	return {"def": def, "boss": is_boss, "pos": Vector2(x, floor_y), "facing": -flow(), "hp": full, "max_hp": full,
+		"state": "wait" if room_t == 0.0 else "walk", "t": 0.0, "attack": 0, "hit_done": false, "flash": 0.0, "slot": n}
+
+
+func alive(b: Dictionary) -> bool:
+	return not b["state"] in ["dying", "gone"]
+
+
+## The nearest one still standing, or {}.
+func nearest_foe(x: float) -> Dictionary:
+	var best := {}
+	for b in foes:
+		if alive(b) and (best.is_empty() or absf(b["pos"].x - x) < absf(best["pos"].x - x)):
+			best = b
+	return best
 
 
 ## Whoever holds the room has been dealt with, so its way out is open.
 func clear() -> bool:
-	return boss.is_empty() or boss["state"] == "gone"
+	if not waiting.is_empty():
+		return false
+	for b in foes:
+		if b["state"] != "gone":
+			return false
+	return true
 
 
 func fighting() -> bool:
-	return not boss.is_empty() and not boss["state"] in ["wait", "dying", "gone"]
+	for b in foes:
+		if alive(b) and b["state"] != "wait":
+			return true
+	return false
 
 
 func in_transition() -> bool:
@@ -246,10 +284,11 @@ func step(delta: float, inp: Dictionary) -> String:
 	_step_fighter(partner, _partner_input(), delta)
 	for m in party:
 		_step_member(m, delta)
-	if not boss.is_empty():
-		_step_boss(delta)
-		if boss["state"] == "gone":
-			defeated[room["key"]] = true
+	for b in foes:
+		_step_foe(b, delta)
+	if had_foes and clear() and not defeated.has(room["key"]):
+		defeated[room["key"]] = true
+		hp = mini(max_hp, hp + 2)   # a breath once the room is won
 	return _ways_out(inp)
 
 
@@ -342,10 +381,17 @@ func _attack(f: Fighter, a: Dictionary) -> void:
 
 
 func _strike(f: Fighter) -> void:
-	if f.hit_done or f.t < f.atk["from"] or f.t > f.atk["to"] or not fighting():
+	if f.hit_done or f.t < f.atk["from"] or f.t > f.atk["to"]:
 		return
-	var dx: float = (boss["pos"].x - f.pos.x) * f.facing
-	if dx < -10.0 or dx > float(f.atk["reach"]) * scale or absf(boss["pos"].y - f.pos.y) > 90.0 * scale:
+	# the nearest one in front of him and in reach
+	var target := {}
+	var near := 1e9
+	for b in foes:
+		var dx: float = (b["pos"].x - f.pos.x) * f.facing
+		if alive(b) and dx >= -10.0 and dx <= float(f.atk["reach"]) * scale and absf(b["pos"].y - f.pos.y) <= 90.0 * scale and dx < near:
+			near = dx
+			target = b
+	if target.is_empty():
 		return
 	f.hit_done = true
 	var damage: int = f.atk["damage"]
@@ -354,19 +400,23 @@ func _strike(f: Fighter) -> void:
 			whiffs += 1
 		if not f.lucky:
 			return
-		damage = int(ceil(damage * 1.5))   # the swing missed and something else about it did the job
+		# the swing missed and something else about it did the job: an ordinary man goes straight down
+		damage = int(ceil(damage * 1.5)) if target["boss"] else 999
 		if f == hero:
 			accidental += 1
-	_hit_boss(damage)
+	_hit(target, damage)
 
 
-func _hit_boss(damage: int) -> void:
-	boss["hp"] -= damage
-	boss["flash"] = 0.15
-	if boss["hp"] <= 0:
-		boss["hp"] = 0
-		boss["state"] = "dying"
-		boss["t"] = 0.0
+func _hit(b: Dictionary, damage: int) -> void:
+	b["hp"] -= damage
+	b["flash"] = 0.15
+	if b["hp"] <= 0:
+		b["hp"] = 0
+		b["state"] = "dying"
+		b["t"] = 0.0
+	elif not b["boss"]:
+		b["state"] = "hurt"     # an ordinary man is stopped by a hit; the named ones are not
+		b["t"] = 0.0
 
 
 func _fall(f: Fighter, delta: float) -> void:
@@ -392,8 +442,9 @@ func _partner_input() -> Dictionary:
 	if p.state == "swim" or float(room["swim_top"]) > 0.0:
 		var to := hero.pos + Vector2(-hero.facing * 60.0, 26.0) - p.pos
 		return {"x": signf(to.x) if absf(to.x) > 16.0 else 0.0, "y": signf(to.y) if absf(to.y) > 12.0 else 0.0}
-	if fighting():
-		var dx: float = boss["pos"].x - p.pos.x
+	var foe := nearest_foe(p.pos.x)
+	if fighting() and not foe.is_empty():
+		var dx: float = foe["pos"].x - p.pos.x
 		var a: Dictionary = p.def["heavy"] if p.kind == "jack" else p.def["light"][0]
 		if absf(dx) > float(a["reach"]) * scale * 0.8:
 			return {"x": signf(dx)}
@@ -436,15 +487,16 @@ func _step_member(m: Dictionary, delta: float) -> void:
 			m["state"] = "idle"
 		return
 	var tx: float = hero.pos.x - hero.facing * (120.0 + slot * 34.0)
-	if fighting():
+	var foe := nearest_foe(m["pos"].x)
+	if fighting() and not foe.is_empty():
 		var side := 1.0 if slot % 2 == 0 else -1.0
-		tx = boss["pos"].x + side * (70.0 + slot * 12.0)
+		tx = foe["pos"].x + side * (70.0 + slot * 12.0)
 		if absf(tx - m["pos"].x) < 22.0 and m["cool"] <= 0.0:
-			m["facing"] = 1 if boss["pos"].x >= m["pos"].x else -1
+			m["facing"] = 1 if foe["pos"].x >= m["pos"].x else -1
 			m["state"] = "special"
 			m["t"] = 0.0
 			m["cool"] = 4.5 + slot * 0.5
-			_hit_boss(1)
+			_hit(foe, 1)
 			return
 	tx = clampf(tx, 30.0, 738.0)
 	if absf(tx - m["pos"].x) > 14.0:
@@ -459,10 +511,17 @@ func _step_member(m: Dictionary, delta: float) -> void:
 			m["facing"] = hero.facing
 
 
-# ---------- whoever holds the room ----------
+# ---------- whoever is in the way ----------
 
-func _step_boss(delta: float) -> void:
-	var b := boss
+## Only one ordinary man swings at a time; the rest hang back and wait their turn.
+func _turn_free(b: Dictionary) -> bool:
+	for o in foes:
+		if o != b and not o["boss"] and o["state"] in ["windup", "strike", "recover"]:
+			return false
+	return true
+
+
+func _step_foe(b: Dictionary, delta: float) -> void:
 	b["t"] += delta
 	b["flash"] = maxf(0.0, b["flash"] - delta)
 	var d: Dictionary = b["def"]
@@ -470,17 +529,23 @@ func _step_boss(delta: float) -> void:
 	var atk: Dictionary = d["attacks"][b["attack"] % d["attacks"].size()]
 	match b["state"]:
 		"wait":
-			# He comes alive once the hero has stepped into his room.
+			# They come alive once the hero has stepped into the room.
 			if absf(hero.pos.x - entry_x()) > 60.0 or room_t > 1.5:
 				b["state"] = "walk"
 				b["t"] = 0.0
 		"walk":
 			b["facing"] = 1 if dx >= 0.0 else -1
-			if absf(dx) > atk["reach"] - 20.0:
+			var want: float = atk["reach"] - 20.0
+			var mine: bool = b["boss"] or _turn_free(b)
+			if not mine:
+				want = 150.0 + b["slot"] % 3 * 45.0
+			if absf(dx) > want:
 				b["pos"].x = clampf(b["pos"].x + b["facing"] * d["speed"] * delta, 60.0, 708.0)
-			else:
+			elif mine:
 				b["state"] = "windup"
 				b["t"] = 0.0
+			elif absf(dx) < want - 30.0:
+				b["pos"].x = clampf(b["pos"].x - b["facing"] * d["speed"] * 0.6 * delta, 60.0, 708.0)
 		"windup":
 			if b["t"] >= WIND_UP:
 				b["state"] = "strike"
@@ -501,9 +566,15 @@ func _step_boss(delta: float) -> void:
 				b["state"] = "walk"
 				b["t"] = 0.0
 				b["attack"] += 1
+		"hurt":
+			if b["t"] >= 0.3:
+				b["state"] = "walk"
+				b["t"] = 0.0
 		"dying":
-			if b["t"] >= 1.2:
+			if b["t"] >= (1.2 if b["boss"] else 0.8):
 				b["state"] = "gone"
+				if not waiting.is_empty():
+					foes.append(_foe(data["foe_types"][waiting.pop_front()], false))
 
 
 func _hurt(damage: int, from_dir: int) -> void:
@@ -584,11 +655,19 @@ func _step_trans(delta: float) -> String:
 				if room_i == keys.size() - 1:
 					return "end"
 				if trans["kind"] == "lift":
-					trans = {"phase": "ride", "kind": "lift", "t": 0.0, "dur": RIDE, "going": trans["going"], "floods": false}
+					var ex: Dictionary = room["exit"]
+					trans = {"phase": "ride", "kind": "lift", "t": 0.0, "dur": RIDE * (1.6 if ex.get("floods", false) else 1.0), "going": trans["going"],
+						"floods": ex.get("floods", false), "inside": ex.get("inside", [])}
+					for f in [hero, partner]:
+						f.go("idle")
 				else:
 					_enter_room(room_i + 1)
 					_come_in()
 		"ride":
+			hero.pos = Vector2(330.0, floor_y)
+			partner.pos = Vector2(440.0, floor_y)
+			hero.facing = 1
+			partner.facing = -1
 			if done:
 				if not trans.get("start", false):
 					_enter_room(room_i + 1)

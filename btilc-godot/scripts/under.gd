@@ -4,6 +4,11 @@ extends Node2D
 ## that comes up in the first lift, and the fade between rooms: stand-ins until that art arrives.
 
 const ORIGIN := Vector2(96, 14)   # a 768 x 512 room centred on the 960 x 540 screen
+## Where each hero's pictures are. Jack's everyday moves are his first sheet; everything else is the Round 2 pack.
+const ART := {
+	"jack": {"dir": "res://round2/Heroes/Jack_Additions/", "swim": "res://swim/Jack_Swim.png", "slide": 9},
+	"wang": {"dir": "res://round2/Heroes/Wang_Fedora/", "swim": "res://round2/Heroes/Wang_Fedora/swim.png", "slide": 15},
+}
 
 var logic: UnderLogic
 var stage: Node2D
@@ -12,7 +17,7 @@ var shown_room := ""
 var actors := {}                 # "jack" and "wang"
 var members: Array = []
 var extras: Array = []            # people, and the duel's figures
-var boss_sprite: Sprite2D
+var foe_sprites: Array = []
 var swim_ms: Array = []
 var duel: Dictionary = {}
 var clock := 0.0
@@ -44,7 +49,6 @@ func _ready() -> void:
 		swim_ms.append(f["ms"])
 	for m in logic.party:
 		members.append(_sheet_sprite(3))
-	boss_sprite = _sheet_sprite(4)
 	actors[logic.partner.kind] = _actor(logic.partner, 5)
 	actors[logic.hero.kind] = _actor(logic.hero, 5)
 
@@ -100,10 +104,11 @@ func _sheet_sprite(z: int) -> Sprite2D:
 	return s
 
 
-## Jack is an animated sheet plus his swim sheet; everyone from the allies pack is one 20-column sheet.
+## A hero is drawn from three things: his side sheet, a four-cell strip for each attack, and a swim sheet.
 func _actor(f: UnderLogic.Fighter, z: int) -> Dictionary:
-	var a := {"anim": null, "swim": null, "spr": null, "swim_t": 0.0}
-	if f.def["sheet"] == "":
+	var a := {"kind": f.kind, "anim": null, "body": _sheet_sprite(z), "strip": _sheet_sprite(z), "swim": _sheet_sprite(z), "swim_t": 0.0}
+	a["swim"].texture = load(ART[f.kind]["swim"])
+	if f.kind == "jack":
 		var an := AnimatedSprite2D.new()
 		an.sprite_frames = load("res://lantern/side.tres")
 		an.offset = Vector2(0, 64 - 120)
@@ -111,13 +116,6 @@ func _actor(f: UnderLogic.Fighter, z: int) -> Dictionary:
 		an.scale = Vector2(logic.scale, logic.scale)
 		stage.add_child(an)
 		a["anim"] = an
-		var sw := _sheet_sprite(z)
-		sw.texture = load("res://swim/Jack_Swim.png")
-		a["swim"] = sw
-	else:
-		var s := _sheet_sprite(z)
-		s.texture = load("res://" + f.def["sheet"])
-		a["spr"] = s
 	return a
 
 
@@ -129,10 +127,10 @@ func _physics_process(delta: float) -> void:
 	_sync(delta)
 
 
-## Which column of an allies-pack sheet shows this state.
-func _column(state: String, t: float, clip := "", time := 1.0, moving := true) -> int:
+## Which column of an allies-pack sheet (20 cells) shows this state.
+func _column(state: String, t: float, moving := true) -> int:
 	match state:
-		"run":
+		"run", "walk":
 			return 1 + int(t * 9.5) % 4
 		"duck":
 			return 8
@@ -142,16 +140,12 @@ func _column(state: String, t: float, clip := "", time := 1.0, moving := true) -
 			return 13
 		"down":
 			return 14
+		"dying":
+			return 13 if t < 0.25 else 14
 		"swim":
 			return 15 + (int(t * 6.0) % 5 if moving else 0)
 		"special":
 			return 10 + mini(2, int(t / 0.18))
-		"attack":
-			if clip == "punch":
-				return 6
-			if clip == "kick":
-				return 7
-			return 10 + mini(2, int(t / time * 3.0))
 	return 0
 
 
@@ -162,53 +156,137 @@ func _place_sheet(s: Sprite2D, col: int, facing: int, pos: Vector2, swimming: bo
 	s.position = pos + (Vector2(0, -40 * logic.scale) if swimming else Vector2.ZERO)
 
 
+## One cell of a Round 2 side sheet, which comes as separate right and left files.
+func _place_side(s: Sprite2D, dir: String, col: int, facing: int, pos: Vector2) -> void:
+	s.texture = load(dir + ("side_R.png" if facing > 0 else "side_L.png"))
+	s.region_rect = Rect2(col * 128, 0, 128, 128)
+	s.offset = Vector2(0, 64 - 120)
+	s.position = pos
+
+
+## One cell of a four-cell attack strip: 192 x 128 cells, feet at (96, 120).
+func _place_strip(s: Sprite2D, path: String, frame: int, pos: Vector2) -> void:
+	s.texture = load(path)
+	s.region_rect = Rect2(clampi(frame, 0, 3) * 192, 0, 192, 128)
+	s.offset = Vector2(0, 64 - 120)
+	s.position = pos
+
+
 func _draw_fighter(a: Dictionary, f: UnderLogic.Fighter, delta: float, blink: bool) -> void:
-	var swimming := f.state == "swim"
-	if a["spr"] != null:
-		var clip: String = f.atk.get("clip", "")
-		_place_sheet(a["spr"], _column(f.state, f.t, clip, f.atk.get("time", 1.0), f.swim_moving), f.facing, f.pos, swimming)
-		a["spr"].visible = not blink
-		return
-	var an: AnimatedSprite2D = a["anim"]
+	var art: Dictionary = ART[f.kind]
+	var body: Sprite2D = a["body"]
+	var strip: Sprite2D = a["strip"]
 	var sw: Sprite2D = a["swim"]
-	sw.visible = swimming
-	an.visible = not swimming and not blink
-	if swimming:
-		if f.swim_moving:
-			a["swim_t"] += delta * 1000.0
-		var total := 0.0
-		for ms in swim_ms:
-			total += ms
-		var t := fmod(a["swim_t"], total)
-		var frame := 0
-		for i in swim_ms.size():
-			if t < swim_ms[i]:
-				frame = i
-				break
-			t -= swim_ms[i]
-		sw.region_rect = Rect2(frame * 128, 0 if f.facing > 0 else 128, 128, 128)
-		sw.offset = Vector2.ZERO
-		sw.position = f.pos + Vector2(0, -40 * logic.scale)
+	var an: AnimatedSprite2D = a["anim"]
+	var sliding: bool = logic.in_transition() and logic.trans["phase"] == "in" and logic.trans["kind"] == "rope"
+	var mode := "body"
+	if f.state == "swim":
+		mode = "swim"
+	elif f.state == "attack":
+		mode = "strip"
+	elif an != null and not sliding:
+		mode = "anim"
+	body.visible = mode == "body" and not blink
+	strip.visible = mode == "strip" and not blink
+	sw.visible = mode == "swim"
+	if an != null:
+		an.visible = mode == "anim" and not blink
+	match mode:
+		"swim":
+			if f.swim_moving:
+				a["swim_t"] += delta * 1000.0
+			var total := 0.0
+			for ms in swim_ms:
+				total += ms
+			var t := fmod(a["swim_t"], total)
+			var frame := 0
+			for i in swim_ms.size():
+				if t < swim_ms[i]:
+					frame = i
+					break
+				t -= swim_ms[i]
+			sw.region_rect = Rect2(frame * 128, 0 if f.facing > 0 else 128, 128, 128)  # row 1 is already mirrored
+			sw.offset = Vector2.ZERO
+			sw.position = f.pos + Vector2(0, -40 * logic.scale)
+		"strip":
+			var clip: String = f.atk["clip"]
+			if f.miss:
+				clip = "lucky" if f.lucky else "miss"    # Jack's big punch going wrong, and going wrong the right way
+			_place_strip(strip, "%s%s_%s.png" % [art["dir"], clip, "R" if f.facing > 0 else "L"], int(f.t / f.atk["time"] * 4.0), f.pos)
+		"anim":
+			an.position = f.pos
+			an.flip_h = f.facing < 0
+			var name: String = {"down": "fall"}.get(f.state, f.state)
+			if not an.sprite_frames.has_animation(name):
+				name = "idle"
+			if an.animation != name:
+				an.play(name)
+			elif not an.is_playing() and an.sprite_frames.get_animation_loop(name):
+				an.play(name)
+		"body":
+			var col: int = art["slide"]
+			if not sliding:
+				# Wang's sheet: 0 idle, 1 guard, 2-7 run, 8 jump, 9 duck, 10 hurt, 11 down, 12 get up, 13 climb
+				col = {"run": 2 + int(f.t * 12.0) % 6, "jump": 8, "duck": 9, "hurt": 10, "down": 11, "climb": 13}.get(f.state, 0)
+			_place_side(body, art["dir"], col, f.facing, f.pos)
+
+
+## Anyone to be fought: the named ones from the cast pack, guards (10-cell sheets) and the red fighters (20-cell).
+func _draw_foe(s: Sprite2D, b: Dictionary) -> void:
+	s.visible = b["state"] != "gone"
+	if not s.visible:
 		return
-	an.position = f.pos
-	an.flip_h = f.facing < 0
-	var name: String = f.state
-	if name == "attack":
-		name = f.atk.get("clip", "punch")
-	name = {"down": "fall"}.get(name, name)
-	if not an.sprite_frames.has_animation(name):
-		name = "idle"
-	if an.animation != name or (f.state == "attack" and f.t < delta * 1.5):
-		an.play(name)
-		an.frame = 0
-	elif not an.is_playing() and an.sprite_frames.get_animation_loop(name):
-		an.play(name)
+	var d: Dictionary = b["def"]
+	var kind: String = d["art"]["kind"]
+	var right: bool = b["facing"] > 0
+	var fading: bool = b["state"] == "dying" and (kind != "cast" or not d.has("defeat_strip")) and b["t"] > 0.4
+	s.modulate = Color(3, 3, 3) if b["flash"] > 0.0 else Color(1, 1, 1, clampf(1.6 - b["t"] * (1.0 if b["boss"] else 1.6), 0.0, 1.0) if fading else 1.0)
+	var atk: Dictionary = d["attacks"][b["attack"] % d["attacks"].size()]
+	var strip_name := ""
+	var frame := 0
+	if b["state"] == "windup":
+		strip_name = atk["strip"]
+		frame = 0 if b["t"] < UnderLogic.WIND_UP * 0.5 else 1
+	elif b["state"] == "strike":
+		strip_name = atk["strip"]
+		frame = 2 if b["t"] < UnderLogic.STRIKE * 0.5 else 3
+	elif b["state"] == "recover" and b["t"] < 0.2:
+		strip_name = atk["strip"]
+		frame = 3
+	elif b["state"] == "dying" and d.has("defeat_strip"):
+		strip_name = d["defeat_strip"]
+		frame = mini(3, int(b["t"] / 0.3))
+	if strip_name != "":
+		if kind == "cast":
+			_place_strip(s, "res://cast/attacks/%s_%s.png" % [strip_name, "right" if right else "left"], frame, b["pos"])
+		else:
+			_place_strip(s, "res://%s/%s_%s.png" % [d["art"]["dir"], strip_name, "R" if right else "L"], frame, b["pos"])
+		return
+	var walking: bool = b["state"] == "walk"
+	match kind:
+		"cast":
+			# idle, four walk frames, action, front, back, signature
+			s.texture = load("res://cast/%s_%s.png" % [d["id"], "right" if right else "left"])
+			s.region_rect = Rect2((1 + int(b["t"] * 8.0) % 4 if walking else 0) * 128, 0, 128, 128)
+			s.offset = Vector2(0, 64 - 120)
+			s.position = b["pos"]
+		"guard":
+			# 0 idle, 1-4 walk, 5-6 run, 7 hurt, 8 falling, 9 down
+			var col := 1 + int(b["t"] * 8.0) % 4 if walking else 0
+			if b["state"] == "hurt":
+				col = 7
+			elif b["state"] == "dying":
+				col = 8 if b["t"] < 0.25 else 9
+			_place_side(s, "res://%s/" % d["art"]["dir"], col, b["facing"], b["pos"])
+		"red":
+			_place_side(s, "res://%s/" % d["art"]["dir"], _column(b["state"], b["t"]), b["facing"], b["pos"])
 
 
 func _new_room() -> void:
 	shown_room = logic.room["key"]
-	art.texture = load("res://" + logic.room["art"])
-	art.region_rect = Rect2(logic.room["x"], 0, 768, 512)
+	for f in foe_sprites:
+		f.queue_free()
+	foe_sprites = []
 	for e in extras:
 		e.queue_free()
 	extras = []
@@ -220,6 +298,21 @@ func _new_room() -> void:
 		s.offset = Vector2(0, 64 - 120)
 		s.position = Vector2(p["x"], logic.floor_y)
 		extras.append(s)
+	# Openings from the pack's Passages: a pole or rope is tiled from the floor to the top of the room.
+	for way in [logic.room["entry"], logic.room["exit"]]:
+		if way.has("sprite") and way.has("x"):
+			var y: float = logic.floor_y
+			while y > -128.0:
+				var t := Sprite2D.new()
+				t.texture = load("res://round2/Passages/%s.png" % way["sprite"])
+				t.region_enabled = true
+				t.region_rect = Rect2(0, 0, 128, 128)
+				t.offset = Vector2(0, -64)
+				t.position = Vector2(way["x"], y)
+				t.z_index = 1
+				stage.add_child(t)
+				extras.append(t)
+				y -= 128.0
 	if logic.room["duel"]:
 		# Egg's beam and knight against Lo Pan's, as the allies pack lays the exchange out.
 		var fl := logic.flow()
@@ -257,9 +350,11 @@ func _sync(delta: float) -> void:
 		if m["state"] == "cast":
 			s.texture = load("res://allies/Egg_Shen/side_extended.png")
 			_place_sheet(s, [22, 23, 24, 23][int(clock * 8.0) % 4], m["facing"], m["pos"], false)
+			s.visible = true
 		else:
 			s.texture = load("res://allies/%s/side.png" % m["id"])
 			_place_sheet(s, _column(m["state"], m["t"]), m["facing"], m["pos"], m["state"] == "swim")
+		s.visible = true
 	if not duel.is_empty():
 		var fl := logic.flow()
 		var beat := int(clock / 0.4) % 4     # violet winds up, thrusts; green winds up, thrusts
@@ -277,50 +372,40 @@ func _sync(delta: float) -> void:
 			b.rotation = to.angle()
 			b.scale = Vector2(to.length() / 192.0, 1.0)
 
+	while foe_sprites.size() < logic.foes.size():
+		foe_sprites.append(_sheet_sprite(4))
+	for i in logic.foes.size():
+		_draw_foe(foe_sprites[i], logic.foes[i])
 	var b: Dictionary = logic.boss
-	boss_sprite.visible = not b.is_empty() and b["state"] != "gone"
-	if boss_sprite.visible:
-		var d: Dictionary = b["def"]
-		var side := "right" if b["facing"] > 0 else "left"
-		var fading: bool = b["state"] == "dying" and not d.has("defeat_strip")
-		boss_sprite.modulate = Color(3, 3, 3) if b["flash"] > 0.0 else Color(1, 1, 1, clampf(1.6 - b["t"], 0.0, 1.0) if fading else 1.0)
-		var atk: Dictionary = d["attacks"][b["attack"] % d["attacks"].size()]
-		var strip_name := ""
-		var frame := 0
-		if b["state"] == "windup":
-			strip_name = atk["strip"]
-			frame = 0 if b["t"] < UnderLogic.WIND_UP * 0.5 else 1
-		elif b["state"] == "strike":
-			strip_name = atk["strip"]
-			frame = 2 if b["t"] < UnderLogic.STRIKE * 0.5 else 3
-		elif b["state"] == "dying" and d.has("defeat_strip"):
-			strip_name = d["defeat_strip"]
-			frame = mini(3, int(b["t"] / 0.3))
-		if strip_name != "":
-			# attack strips: four 192 x 128 cells, feet at (96, 120)
-			boss_sprite.texture = load("res://cast/attacks/%s_%s.png" % [strip_name, side])
-			boss_sprite.region_rect = Rect2(frame * 192, 0, 192, 128)
-		else:
-			# side sheets: idle, four walk frames, action, front, back, signature
-			boss_sprite.texture = load("res://cast/%s_%s.png" % [d["id"], side])
-			boss_sprite.region_rect = Rect2((1 + int(b["t"] * 8.0) % 4 if b["state"] == "walk" else 0) * 128, 0, 128, 128)
-		boss_sprite.offset = Vector2(0, 64 - 120)
-		boss_sprite.position = b["pos"]
 
 	# Between rooms, and inside a lift.
 	var riding: bool = logic.in_transition() and logic.trans["phase"] == "ride"
-	black.color.a = logic.fade()
+	var inside: Array = logic.trans.get("inside", []) if riding else []
+	var k: float = clampf(logic.trans["t"] / logic.trans["dur"], 0.0, 1.0) if riding else 0.0
+	if not inside.is_empty():
+		# The lift's own painting, with the two of them standing in it. Script: the bulb goes as it stalls.
+		art.texture = load("res://" + inside[1 if (inside.size() > 1 and k > 0.5) else 0])
+		art.region_rect = Rect2(0, 0, 768, 512)
+		black.color.a = clampf(maxf(1.0 - k * 10.0, (k - 0.9) * 10.0), 0.0, 1.0)
+	else:
+		var open: bool = logic.room.has("art_open") and logic.clear() and absf(logic.hero.pos.x - logic.exit_x()) < 240.0
+		art.texture = load("res://" + (logic.room["art_open"] if open else logic.room["art"]))
+		art.region_rect = Rect2(logic.room["x"], 0, 768, 512)
+		black.color.a = logic.fade()
+	for n in members + extras + foe_sprites:
+		n.visible = n.visible and not riding
 	lift_text.visible = riding
+	lift_text.position.y = 30.0 if not inside.is_empty() else 220.0
 	water.visible = riding and logic.trans.get("floods", false)
 	if riding:
-		var k: float = clampf(logic.trans["t"] / logic.trans["dur"], 0.0, 1.0)
 		var down: bool = logic.trans.get("going", "down") == "down"
-		lift_text.text = "%s  %d" % ["▼" if down else "▲", 1 + int((k if down else 1.0 - k) * 6.99)]
-		var rise := clampf(k * 2.0 - 0.8, 0.0, 1.0) * 540.0   # script: the car stalls between 3 and 4, then the water comes
-		water.position = Vector2(0, 540.0 - rise)
-		water.size = Vector2(960, rise)
+		var floors: float = clampf(k * 1.6, 0.0, 1.0) if water.visible else k
+		lift_text.text = "%s  %d" % ["▼" if down else "▲", 1 + int((floors if down else 1.0 - floors) * 6.99)]
+		var rise := clampf(k * 2.2 - 1.1, 0.0, 1.0) * 512.0   # script: it stalls between 3 and 4, then the water comes
+		water.position = ORIGIN + Vector2(0, 512.0 - rise)
+		water.size = Vector2(768, rise)
 
-	title.text = "%s  %s" % [logic.room["key"], logic.room["title"]]
+	title.text = "Lift" if riding else "%s  %s" % [logic.room["key"], logic.room["title"]]
 	hint.text = "" if logic.in_transition() else logic.hint
 	var luck := ""
 	if logic.hero.kind == "jack" and logic.whiffs > 0:

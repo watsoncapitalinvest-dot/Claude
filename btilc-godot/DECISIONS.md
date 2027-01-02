@@ -60,40 +60,49 @@ Each of these is mine, not the handoff's. Say the word and any of them changes.
 - Nobody stands on the street map.
 
 ## The underground
-Built from the Beneath Chinatown pack, which is keyed to the film's scene order. **From the pack, used as given:** the rooms, their order, which strips read right to left (B, D, H, J), the two routes, and all 42 ledges.
+One story in **script order** (W. D. Richter's revised shooting script, October 1985; John: "script"). Two descents, the second locked until the first is done. All in `tools/build_underworld.py`.
 
-- **Route one:** the employee lift in the Wing Kong lobby → A → B → C → D → E1 → E2 → up into the receiving department.
-- **Route two:** the stairs in Egg Shen's garage → G → H → I → J → K → out into the street.
-- Stand by the lift or the stairs and press Z to go down. Walking back out of the first room takes you back up.
-- Jack walks the open lane painted along the bottom of every strip, jumps onto the ledges (landed on from above, jumped up through from below), and swims in A2 and D3 — the two rooms the pack calls "the main submerged side views".
-- **Not playable, because the pack puts them on neither route:** E3–E4 (the separate abduction branch) and all of F (palace cutaways that "do not establish adjoining rooms"). Their art is in the project.
-- **The pack says these are inferred, and I have followed it anyway:** room adjacency throughout; C4 the green-pillar garage sitting between the stone chamber and the warehouse; D1 and D2 being the same warehouse dry and flooded (they are walked through one after the other, not swapped in place); A2 and A3 being one chamber at two heights (likewise walked through in turn).
+- **First descent**, from the receiving department: Ho Tai storeroom → dusty storeroom → the lift (ridden from inside; it stalls and floods) → Upside-Down Hell → grate → River of Ashes → passage → Hall → Iron Basin → passages → warehouse → lift up → detention → bath → pipe → water room → back up into the storeroom → out through receiving.
+- **Second descent**, from Egg's garage with Egg and five fighters: firepole → vaults → dried-fish store → guard corridor → lift down → wedding hall → the Hall → Thunder's corridor → the shaft → up into the fleet garage.
+- **No turnarounds.** Every room is its own stop and is left by a door, a lift, a ladder, a rope, the water's surface or its open end. Press up at a door, lift or ladder.
+- **Where each door and ladder is in a room is my reading of the painting by eye** (`DOORS`). Correct any x there.
+- **Pack rooms not played:** A1, B4 and D2 (the Round 2 lift, Iron Basin and bath replace them), E3–E4 and F.
+- **Script scenes with no room yet:** the Great Arcade's escalator and altar, the Mansion of the Disloyal, Lo Pan's office, the coarse shaft. The pack rooms nearest to them stand in.
+- **The way down the first time is the freight lift marker** in the receiving room; the script has a stairway there, which that room does not paint.
+- The lift's floor number, the water rising in it and the fade between rooms are drawn by the program. They are stand-ins.
+- Figures are drawn at one and a half times their sheets ("the characters are too small" at 1).
 
-My calls, all in `tools/build_underworld.py`:
-- **Where route two comes out:** the pack says "the exact surface destination is inferred". I put Jack on the street at the tenement's alley door (U06).
-- **Where route one comes out:** in the receiving department beside the freight lift.
-- **Only the ledges in the pack's data can be stood on.** Painted stairs, balconies, ladders and the rope in K3 are scenery; the pack says painted platforms exist but gives no tested collision for them.
-- **Figures are drawn at one and a half times their sheets** ("the characters are too small" at 1). `FIGURE_SCALE`.
-- Jack's feet rest at y 470 on the lane. He runs at 250 px a second and jumps about 146 px, because the pack's lowest ledges sit up to 140 above the lane.
+## Jack and Wang
+From the design plan: "Jack is unreliable and lucky. Wang is reliable and skilled." John: "jack wins by luck hes the sidekick that doesnt know it."
+
+- Pick either on the menu; **C (Tab, or Y on a pad) swaps on the spot**. The other one fights beside you on his own.
+- **Jack:** slower, 12 health. Z is a jab, 1 damage, always lands. X is a big punch, 4 damage, that **misses a quarter of the time; about a third of those misses floor the man anyway** (an ordinary man outright, a named one for 6). The bar counts "missed N, M by accident".
+- **Wang:** faster, jumps higher, 8 health. Z three times is a three-hit combo (1 + 1 + 2). X is a spin kick, 2 damage, never misses. Z or X in the air is a flying kick.
+- Each has his own health; it is kept while you play the other. Winning a room gives 2 back.
+- The partner cannot be hurt. Only the one you are playing is attacked.
+- On the street map and in the top-down rooms it is still Jack whoever you picked.
+- The hero page on the menu is plain text: there is no button art for it.
 
 ## The fights
-The cast pack ships "no hitboxes or gameplay scripts", so everything about how a fight works is mine.
+None of the packs carry hitboxes or numbers, so these are mine (`BOSSES`, `FOE_TYPES`, `FOES`).
 
-- **Who and where** follows the pack's own room notes: Rain in J1 (the wedding hall battle), Lo Pan in J3 (the golden hall knife duel), Thunder in K1 ("the corridor where Thunder swells"), Lightning in K3 (the rope shaft). Route one has no fights: the pack mentions guards there and there is no guard art.
-- Whoever holds a room wakes when Jack is well inside it, and the room shuts until he is beaten.
-- Each walks up, **shows his attack for half a second before it lands**, strikes, then stands open for three quarters of a second. Attacks use the pack's own four-frame strips; Thunder's defeat plays his burst.
-- Jack has a punch (Z, 1 damage) and a kick (X, 2 damage, longer and slower), and a second of safety after being hit.
-- **Ducking avoids the eye beam and the lightning bolt**, which are painted at head height.
-- Beaten, Jack gets up at the start of that strip with full health and the fights in it start over.
-- **The menu's difficulty now does something:** enemy health ×0.7 / 1 / 1.4 / 2, enemy damage ×0.5 / 1 / 1 / 1.5, Jack's health 14 / 10 / 8 / 6 (Easy / Med / Hard / Call the President).
-- Hit points, reach and damage per enemy are in the `BOSSES` table.
-- Jack's knife, gun, throw and climb poses are in his sheet and unused.
+- **Ordinary men, where the script puts them:** two at the ashes, two in the passage, three in the warehouse, two women guarding detention, seven through the storeroom door, security at the front; Wing Kong fighters on the second descent. At most three in a room at a time, and **one swings at a time**.
+- **John: "the good guys are yellow, bad guys are red."** The pack's Red fighters are the Wing Kong. The pack's hatchet men are drawn in yellow turbans and are used as drawn.
+- **Named ones:** Thunder in the Iron Basin; Rain, Lo Pan, Thunder and Lightning on the second descent.
+- Everyone **shows his attack for half a second before it lands**. There is no body blocking: stepping through to a man's back avoids his swing. Ducking avoids the eye beam and the lightning bolt.
+- A room's way out opens when everyone in it is down. Beaten, you get up where you came into that room.
+- **Script deaths are not staged yet:** Rain into the altar, the knife for Lo Pan, the statue on Lightning. Each is simply beaten. Thunder's burst plays.
+- The magic duel (Egg's beam and knight against Lo Pan's) plays behind the fight in J1. Its positions are mine.
+- Difficulty: named enemies' health ×0.7 / 1 / 1.4 / 2, damage ×0.5 / 1 / 1 / 1.5, hero health ×1.4 / 1 / 0.8 / 0.6.
+
+## The story so far
+- The game opens at the market with the truck; the map says "Drive Wang to the airport". John: "start at market and drive together to airport for the first scene."
+- Nothing happens at the airport yet, and Wang is not shown on the map. The surface chapters (airport, alley battle, White Tiger) are not built.
 
 ## Not built, and why
-- **No ordinary enemies** anywhere: no art for guards or creatures was supplied. Nothing on the street map or in the top-down rooms can hurt Jack.
-- **The White Tiger's concealed passage** goes nowhere: the pack connects nothing to it.
-- **Sorcerer Lo Pan's crossed-pinky gesture, elder Lo Pan's seated command** and the wedding itself are not staged. There is no story, dialogue or ending screen; finishing a route puts you back on the surface.
-- No sound, no saving. What you have beaten is remembered only until you come back up.
+- The surface chapters, any dialogue, the ending.
+- From the Round 2 pack, delivered and not used yet: the wheelchair, crawl, hang, pistol, sword and knife-throw poses; Wang without his hat; the door, grate and pipe openings (only the pole is placed).
+- No sound, no saving.
 - `scripts/interior.gd` and `interior_logic.gd` are the old stand-in side room, unused.
 
 ## Technical
