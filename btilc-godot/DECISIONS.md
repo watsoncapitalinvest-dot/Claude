@@ -120,3 +120,8 @@ None of the packs carry hitboxes or numbers, so these are mine (`BOSSES`, `FOE_T
 - Godot 4.4, GDScript, Compatibility renderer, 960 × 540 stretched to fit.
 - Collision is a lookup in the mask image, not physics bodies, so the map can be repainted and re-derived without touching a scene.
 - The map is cut into four textures because some phones stop at 4096 pixels.
+
+## Browser build
+- `dist/BigTrouble-web.zip` is the game for a phone browser (John: "browser"). It is a folder of files that has to be served by a web host; opening `index.html` straight off a disk does not work.
+- It is not on the repo's public Pages site. Where it is hosted is John's call.
+- Checked here in a phone-sized Chromium: it loads and the menu takes taps. Not checked on a real phone.
