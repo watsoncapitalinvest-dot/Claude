@@ -4,6 +4,8 @@ extends Node
 var main: Node = null
 var world: WorldLogic = null
 var screen: Node = null
+var under: UnderLogic = null
+var under_from: Dictionary = {}   # the map door of the room Jack went underground from
 ## Tests put a Dictionary here to drive the game without a keyboard.
 var fake_input = null
 ## "easy", "med", "hard" or "call_the_president". Chosen on the menu; nothing reads it yet.
@@ -89,9 +91,10 @@ func show_world() -> void:
 	main.add_child(s)
 
 
-func show_interior(entrance: Dictionary) -> void:
+func show_interior(entrance: Dictionary, at_mark := 0) -> void:
 	var s := _swap("res://scripts/room.gd")
 	s.entrance = entrance
+	s.at_mark = at_mark
 	main.add_child(s)
 
 
@@ -99,3 +102,31 @@ func show_interior(entrance: Dictionary) -> void:
 func leave_interior(entrance: Dictionary) -> void:
 	world.place_at_entrance(entrance["id"])
 	show_world()
+
+
+## Down from a room: the route that starts at this room's marked way down, if the pack gives one.
+func route_from(room_id: String, mark: int) -> String:
+	var routes: Dictionary = (load("res://data/underworld.json") as JSON).data["routes"]
+	for id in routes:
+		if routes[id]["from_room"] == room_id and int(routes[id]["from_mark"]) == mark:
+			return id
+	return ""
+
+
+func show_under(route_id: String, from_entrance: Dictionary) -> void:
+	under = UnderLogic.open(route_id, difficulty)
+	under_from = from_entrance
+	var s := _swap("res://scripts/under.gd")
+	main.add_child(s)
+
+
+## Out of the underground: back up where he went down, or out at the far end of the route.
+func leave_under(how: String) -> void:
+	var route: Dictionary = under.route
+	if how == "back":
+		show_interior(under_from, int(route["from_mark"]))
+	elif route["ends"].has("room"):
+		show_interior(world.entrance(route["ends"]["room"]), int(route["ends"]["mark"]))
+	else:
+		world.place_at_entrance(route["ends"]["street"])
+		show_world()

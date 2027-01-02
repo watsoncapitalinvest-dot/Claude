@@ -88,6 +88,24 @@ func foot_ok(p: Vector2) -> bool:
 		and _bit(p.x - _half.x, p.y + _half.y) and _bit(p.x + _half.x, p.y + _half.y)
 
 
+## Put Jack on the floor as near as it gets to a numbered marker: where he comes back up from below.
+func place_at_mark(number: int) -> void:
+	for mk in info["marks"]:
+		if int(mk["number"]) == number:
+			var target := Vector2(mk["x"], mk["y"])
+			var best := pos
+			var bd := 1e9
+			for y in range(0, h, 2):
+				for x in range(0, w, 2):
+					var p := Vector2(x, y)
+					var d := p.distance_squared_to(target)
+					if d < bd and foot_ok(p):
+						bd = d
+						best = p
+			pos = best
+			dir = 2
+
+
 ## Standing in the doorway, as far out as the room goes.
 func at_threshold() -> bool:
 	return pos.y >= _threshold.y - 10.0 and absf(pos.x - _threshold.x) <= 60.0

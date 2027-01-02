@@ -2,6 +2,8 @@ extends Node2D
 ## One top-down room on screen: the painting, Jack, a line of text. The rules are in RoomLogic.
 
 var entrance: Dictionary = {}
+var at_mark := 0          # come in at this numbered marker instead of the door
+var way_down := ""       # the route under the marker Jack is standing by, if there is one
 var logic: RoomLogic
 var jack: AnimatedSprite2D
 var hint: Label
@@ -10,6 +12,8 @@ var figures: Array = []   # one Sprite2D per person in the room, in logic.people
 
 func _ready() -> void:
 	logic = RoomLogic.open(entrance["id"])
+	if at_mark > 0:
+		logic.place_at_mark(at_mark)
 	var all: Dictionary = (load("res://data/rooms.json") as JSON).data
 	var bg := ColorRect.new()
 	bg.color = Color.BLACK
@@ -58,7 +62,11 @@ func _label(text: String, at: Vector2, size: int) -> Label:
 
 
 func _physics_process(delta: float) -> void:
-	if logic.step(delta, Game.read_input()):
+	var inp := Game.read_input()
+	if way_down != "" and inp.get("action", false):
+		Game.show_under(way_down, entrance)
+		return
+	if logic.step(delta, inp):
 		Game.leave_interior(entrance)
 		return
 	_sync()
@@ -81,11 +89,15 @@ func _sync() -> void:
 	else:
 		jack.stop()
 		jack.frame = 0
+	way_down = Game.route_from(entrance["id"], int(logic.near["number"])) if not logic.near.is_empty() else ""
 	if logic.at_threshold():
 		hint.text = "%s — keep walking to leave" % logic.info["threshold"]["label"]
-	elif not logic.near_person.is_empty():
+	elif way_down == "" and not logic.near_person.is_empty():
 		hint.text = logic.near_person["name"]
 	elif not logic.near.is_empty():
-		hint.text = logic.near["label"] + ("  (the way down — not built yet)" if logic.near["future"] else "")
+		if way_down != "":
+			hint.text = logic.near["label"] + "  —  Z: go down"
+		else:
+			hint.text = logic.near["label"] + ("  (the way down — not built yet)" if logic.near["future"] else "")
 	else:
 		hint.text = ""

@@ -16,7 +16,7 @@ var grid := PackedByteArray()       # where Jack's feet fit, on the coarse grid
 func _initialize() -> void:
 	wl = WorldLogic.load_default()
 	_build_grid()
-	for t in ["test_data", "test_walk_rules", "test_every_door", "test_rooms", "test_cast", "test_truck", "test_drive_to_chinatown", "test_fifty_random_runs", "test_real_scenes"]:
+	for t in ["test_data", "test_walk_rules", "test_every_door", "test_rooms", "test_cast", "test_under_data", "test_under_moves", "test_under_routes", "test_under_random", "test_truck", "test_drive_to_chinatown", "test_fifty_random_runs", "test_real_scenes"]:
 		var before := failures.size()
 		var t0 := Time.get_ticks_msec()
 		var note = await call(t)
@@ -476,6 +476,258 @@ func test_drive_to_chinatown():
 	return "market to the Black Pool: %d units of road in %.0f s, then in through the door on foot" % [(path.size() - 1) * step, ticks / 60.0]
 
 
+# ---------- underground ----------
+
+func test_under_data():
+	var all: Dictionary = (load("res://data/underworld.json") as JSON).data
+	var rooms := 0
+	var ledges := 0
+	for rid in all["routes"]:
+		var r: Dictionary = all["routes"][rid]
+		check(wl.rooms.has(r["from_room"]), "%s starts in a room that is not built: %s" % [rid, r["from_room"]])
+		check(Game_route(r["from_room"], int(r["from_mark"])) == rid, "%s: its way down is not found from the room" % rid)
+		for c in r["strips"]:
+			var st: Dictionary = all["strips"][c]
+			var tex: Texture2D = load("res://" + st["art"])
+			check(tex != null and tex.get_size() == Vector2(3072, 512), "%s: strip art missing or the wrong size" % c)
+			for room in st["rooms"]:
+				if room["x"] < st["span"][0] or room["x"] >= st["span"][1]:
+					continue
+				rooms += 1
+				for l in room["ledges"]:
+					ledges += 1
+					check(l[0] >= room["x"] and l[0] + l[2] <= room["x"] + 768 and l[1] < all["floor_y"], "%s: ledge %s is outside its room" % [room["key"], l])
+					# every ledge can be got onto: from the lane, or from a ledge it steps up from
+					var ok: bool = all["floor_y"] - l[1] <= 142.0
+					for m in room["ledges"]:
+						var gap: float = maxf(0.0, maxf(m[0] - (l[0] + l[2]), l[0] - (m[0] + m[2])))
+						if m != l and m[1] > l[1] and m[1] - l[1] <= 142.0 and gap <= 120.0:
+							ok = true
+					check(ok, "%s: nothing to jump from onto the ledge at %s" % [room["key"], l])
+	for b in all["bosses"]:
+		for a in b["attacks"]:
+			for side in ["left", "right"]:
+				check(ResourceLoader.exists("res://cast/attacks/%s_%s.png" % [a["strip"], side]), "%s: no %s strip for %s" % [b["id"], side, a["strip"]])
+		check(ResourceLoader.exists("res://cast/%s_right.png" % b["id"]), "%s: no side sheet" % b["id"])
+	check(rooms == 38, "expected 38 rooms on the two routes, found %d" % rooms)
+	return "%d rooms on two routes, %d ledges, each with something to jump from" % [rooms, ledges]
+
+
+func Game_route(room_id: String, mark: int) -> String:
+	return root.get_node("Game").route_from(room_id, mark)
+
+
+func _idle(u: UnderLogic, ticks: int, inp := {}) -> void:
+	for i in ticks:
+		u.step(DT, inp)
+
+
+func test_under_moves():
+	var u := UnderLogic.open("wing_kong", "med")
+	check(u.code == "A" and u.room["key"] == "A1" and u.on_floor(), "does not start on the lane in A1: %s %s" % [u.code, u.pos])
+	# Jump height, and a short hop when the button is let go.
+	var top := u.pos.y
+	u.step(DT, {"jump": true, "jump_held": true})
+	for i in 90:
+		u.step(DT, {"jump_held": true})
+		top = minf(top, u.pos.y)
+	var high := u.floor_y - top
+	check(high > 144.0 and high < 160.0 and u.on_floor(), "full jump reached %.0f px" % high)
+	top = u.pos.y
+	u.step(DT, {"jump": true, "jump_held": true})
+	for i in 90:
+		u.step(DT, {})
+		top = minf(top, u.pos.y)
+	check(u.floor_y - top < high * 0.6, "a tapped jump is not shorter: %.0f" % (u.floor_y - top))
+	# Up the two ledges in A1 with real input: lane -> (42..194, 356) -> (200..324, 260).
+	u.pos.x = 120.0
+	u.step(DT, {"jump": true, "jump_held": true})
+	_idle(u, 80, {"jump_held": true})
+	check(is_equal_approx(u.pos.y, 356.0) and u.on_floor(), "did not land on A1's lower ledge: %s" % u.pos)
+	u.pos.x = 186.0
+	u.step(DT, {"jump": true, "jump_held": true, "x": 1.0})
+	for i in 80:
+		u.step(DT, {"jump_held": true, "x": 1.0 if u.pos.x < 250.0 else 0.0})
+	check(is_equal_approx(u.pos.y, 260.0), "did not get from the lower ledge to the upper one: %s" % u.pos)
+	# Walk off it and fall back to the lane.
+	_idle(u, 120, {"x": 1.0})
+	check(is_equal_approx(u.pos.y, u.floor_y), "did not fall back to the lane: %s" % u.pos)
+	# Into the flooded chamber: he swims, up and down as well as along, and cannot leave the water upward.
+	u.pos = Vector2(800.0, u.floor_y)
+	_idle(u, 2, {"x": 1.0})
+	check(u.swimming and u.state == "swim" and u.room["key"] == "A2", "not swimming in A2: %s" % u.state)
+	_idle(u, 400, {"y": -1.0})
+	check(is_equal_approx(u.pos.y, 110.0), "swam out of the top of the water: %s" % u.pos)
+	var x0 := u.pos.x
+	_idle(u, 60, {"x": 1.0})
+	check(u.pos.x - x0 > 100.0 and u.pos.x - x0 < 140.0, "swim speed: %.0f px in a second" % (u.pos.x - x0))
+	# Out of the far side he drops back to the lane.
+	u.pos.x = 1530.0
+	_idle(u, 90, {"x": 1.0})
+	check(not u.swimming and u.room["key"] == "A3" and is_equal_approx(u.pos.y, u.floor_y), "did not come out of the water onto the lane: %s %s" % [u.state, u.pos])
+	# Leaving the way he came in.
+	u.pos.x = 30.0
+	var got := ""
+	for i in 60:
+		got = u.step(DT, {"x": -1.0})
+		if got != "":
+			break
+	check(got == "back", "walking back out of A1 gave '%s'" % got)
+
+	# A fight: Thunder in K1. He shows every attack for half a second, he can be hurt, and he shuts the room.
+	u = UnderLogic.open("egg", "med")
+	u._enter_strip(4, false)
+	check(u.bosses.size() == 2 and u.boss.is_empty(), "K should hold Thunder and Lightning: %d" % u.bosses.size())
+	var th: Dictionary = u.bosses[0]
+	check(th["def"]["id"] == "thunder" and th["state"] == "wait", "Thunder is not waiting in K1")
+	_idle(u, 40, {"x": 1.0})
+	check(th["state"] != "wait" and u.boss == th, "Thunder did not wake when Jack came in")
+	u.pos.x = 760.0
+	_idle(u, 30, {"x": 1.0})
+	check(u.pos.x <= 744.0, "walked out of Thunder's room past him: %s" % u.pos)
+	# stand still and be hit: the wind-up is seen first
+	u.pos.x = 300.0
+	var wind := 0
+	var hp0 := u.hp
+	for i in 600:
+		u.step(DT, {})
+		if th["state"] == "windup":
+			wind += 1
+		if u.hp < hp0:
+			break
+	check(u.hp == hp0 - 2, "Thunder's knives took %d" % (hp0 - u.hp))
+	check(wind >= 29, "the attack landed after a wind-up of only %d ticks" % wind)
+	check(u.safe_t > 0.9, "no moment of safety after being hit")
+	# hit him back
+	var bhp: int = th["hp"]
+	_idle(u, 80, {})
+	u.safe_t = 30.0  # not to be knocked about while the two hits are measured
+	u.pos.y = u.floor_y
+	u.vel = Vector2.ZERO
+	u.pos.x = th["pos"].x - 40.0
+	u.facing = 1
+	u.state = "idle"
+	u.step(DT, {"action": true})
+	_idle(u, 30, {})
+	check(th["hp"] == bhp - 1, "a punch took %d off Thunder" % (bhp - th["hp"]))
+	u.pos = Vector2(th["pos"].x - 50.0, u.floor_y)
+	u.vel = Vector2.ZERO
+	u.facing = 1
+	u.state = "idle"
+	u.step(DT, {"alt": true})
+	_idle(u, 40, {})
+	check(th["hp"] == bhp - 3, "a kick took %d more" % (bhp - 1 - th["hp"]))
+	# ducking under a high attack: Lightning's bolt
+	u = UnderLogic.open("egg", "med")
+	u._enter_strip(4, false)
+	var li: Dictionary = u.bosses[1]
+	u.pos.x = li["room"]["x"] + 300.0
+	hp0 = u.hp
+	var bolts := 0
+	for i in 900:
+		var was: String = li["state"]
+		u.step(DT, {"y": 1.0})
+		if was == "strike" and li["state"] == "recover" and li["def"]["attacks"][li["attack"] % 2].get("high", false):
+			bolts += 1
+			check(u.hp == hp0, "ducking did not avoid the lightning bolt")
+			break
+	check(bolts == 1, "never saw a lightning bolt to duck")
+	# beaten: falling to nothing puts Jack back at the start of the strip with the fight reset
+	u.hp = 1
+	u.safe_t = 0.0
+	u.pos.x = li["pos"].x + 30.0 * li["facing"]
+	for i in 900:
+		u.step(DT, {})
+		if u.state == "down":
+			break
+	check(u.state == "down", "Jack was never knocked down")
+	_idle(u, 110, {})
+	check(u.hp == u.max_hp and u.pos.x < 100.0 and u.boss.is_empty() and u.bosses[1]["hp"] == u.bosses[1]["max_hp"], "being beaten did not restart the strip: hp %d at %s" % [u.hp, u.pos])
+	return "jump %.0f px, ledges, swimming, wind-up %d ticks, punch, kick, duck, defeat" % [high, wind]
+
+
+## A player who walks the route in its own direction and fights sensibly: back off during a wind-up, then hit.
+func _under_bot(u: UnderLogic) -> Dictionary:
+	var dir := -1.0 if u.strip["west"] else 1.0
+	if u.boss.is_empty():
+		return {"x": dir}
+	var b: Dictionary = u.boss
+	var dx: float = b["pos"].x - u.pos.x
+	var toward := signf(dx)
+	if b["state"] == "dying":
+		return {}
+	if b["state"] in ["windup", "strike"]:
+		return {"x": -toward} if absf(dx) < 150.0 else {}
+	if u.busy():
+		return {}
+	if absf(dx) > 56.0:
+		return {"x": toward}
+	if u.facing != int(toward):
+		return {"x": toward}
+	return {"alt": true} if b["state"] == "recover" else {"action": true}
+
+
+## Both routes, start to finish, on every difficulty, with real input and nothing skipped.
+func test_under_routes():
+	var notes: Array[String] = []
+	for rid in ["wing_kong", "egg"]:
+		for lvl in ["easy", "med", "hard", "call_the_president"]:
+			var u := UnderLogic.open(rid, lvl)
+			var seen := {}
+			var got := ""
+			var falls := 0
+			var was_down := false
+			var ticks := 0
+			while ticks < 60 * 60 * 12:
+				ticks += 1
+				got = u.step(DT, _under_bot(u))
+				seen[u.room["key"]] = true
+				if u.state == "down" and not was_down:
+					falls += 1
+				was_down = u.state == "down"
+				if got != "":
+					break
+				var s := u.span()
+				if not check(is_finite(u.pos.x) and u.pos.x >= s[0] and u.pos.x <= s[1] and u.pos.y <= u.floor_y + 0.5 and u.pos.y > 0.0, "%s %s: Jack out of bounds at %s in %s" % [rid, lvl, u.pos, u.code]):
+					return null
+			var want := 18 if rid == "wing_kong" else 20
+			check(got == "end", "%s on %s: never reached the end (in %s, room %s, after %d s)" % [rid, lvl, u.code, u.room.get("key", "?"), ticks / 60])
+			check(seen.size() == want, "%s on %s: passed through %d rooms, expected %d" % [rid, lvl, seen.size(), want])
+			if rid == "egg":
+				check(u.defeated.size() == 4, "%s on %s: beat %d of the 4" % [rid, lvl, u.defeated.size()])
+			notes.append("%s/%s %ds%s" % [rid, lvl, ticks / 60, "" if falls == 0 else " (%d falls)" % falls])
+	return ", ".join(notes)
+
+
+## Random buttons underground: nothing leaves the strip, goes through the lane, or breaks.
+func test_under_random():
+	var rng := RandomNumberGenerator.new()
+	var ticks := 0
+	for run in 40:
+		rng.seed = 500 + run
+		var rid: String = ["wing_kong", "egg"][run % 2]
+		var u := UnderLogic.open(rid, ["easy", "med", "hard", "call_the_president"][run % 4])
+		u._enter_strip(rng.randi_range(0, 4), rng.randf() < 0.3)
+		var held := {}
+		for t in 60 * 40:
+			if t % 9 == 0:
+				held = _random_input(rng)
+				if rng.randf() < 0.6:
+					held["x"] = -1.0 if u.strip["west"] else 1.0  # lean the way the strip runs
+			var got := u.step(DT, held)
+			ticks += 1
+			if got != "":
+				break
+			var s := u.span()
+			if not check(is_finite(u.pos.x) and is_finite(u.pos.y) and u.pos.x >= s[0] and u.pos.x <= s[1] and u.pos.y <= u.floor_y + 0.5 and u.pos.y > 0.0 and u.hp >= 0 and u.hp <= u.max_hp,
+					"run %d (%s): Jack at %s in %s, hp %d" % [run, rid, u.pos, u.code, u.hp]):
+				return null
+			for b in u.bosses:
+				if not check(b["pos"].x >= b["room"]["x"] and b["pos"].x <= b["room"]["x"] + 768.0, "run %d: %s left his room" % [run, b["def"]["name"]]):
+					return null
+	return "40 runs, %d ticks of random input" % ticks
+
+
 func _random_input(rng: RandomNumberGenerator) -> Dictionary:
 	return {"x": float(rng.randi_range(-1, 1)), "y": float(rng.randi_range(-1, 1)), "action": rng.randf() < 0.1,
 		"alt": rng.randf() < 0.1, "jump": rng.randf() < 0.1, "jump_held": rng.randf() < 0.5}
@@ -602,5 +854,21 @@ func test_real_scenes():
 	for i in 10:
 		await physics_frame
 	check(game.screen.get_script().resource_path.ends_with("upper_world.gd"), "fell back through the door after leaving")
+	# Down the employee lift from the Wing Kong lobby, and back up.
+	game.show_interior(game.world.entrance("U11"), 3)
+	game.fake_input = {"x": 0.0, "y": 0.0}
+	for i in 4:
+		await physics_frame
+	check(game.screen.way_down == "wing_kong", "standing at the employee lift does not offer the way down: '%s'" % game.screen.way_down)
+	game.fake_input = {"x": 0.0, "y": 0.0, "action": true}
+	for i in 4:
+		await physics_frame
+	check(game.screen.get_script().resource_path.ends_with("under.gd") and game.under.code == "A", "the lift did not go down to A")
+	game.fake_input = {"x": -1.0, "y": 0.0}
+	for i in 60:
+		await physics_frame
+		if game.screen.get_script().resource_path.ends_with("room.gd"):
+			break
+	check(game.screen.get_script().resource_path.ends_with("room.gd") and game.screen.entrance["id"] == "U11", "walking back out of A1 did not return to the Wing Kong lobby")
 	main.queue_free()
-	return "boot → menu → difficulty → map → White Tiger → map, in the live scene tree"
+	return "boot → menu → difficulty → map → White Tiger → map; Wing Kong lift → underground → back up"
