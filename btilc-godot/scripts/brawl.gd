@@ -216,6 +216,7 @@ func _step_partner(delta: float) -> void:
 	elif partner_cool <= 0.0:
 		partner_cool = 0.6
 		partner_swing = 0.2
+		_snd("swing")
 		hit(his, 1, to.normalized())
 
 
@@ -265,6 +266,7 @@ func _step_foe(f: Dictionary, delta: float) -> void:
 		"windup":
 			if f["t"] >= WIND_UP:
 				f["state"] = "strike"
+				_snd("foe_swing")
 				f["t"] = 0.0
 				var at_him: bool = (f["slot"] % 2 == 0 or def.has("rigged")) and f["pos"].distance_to(room.pos) <= 34.0 * k
 				var at_blind: bool = f["slot"] % 2 == 1 and not partner_fights and f["pos"].distance_to(room.partner) <= 34.0 * k

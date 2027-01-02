@@ -1684,12 +1684,24 @@ func test_sounds():
 		for n in u.sounds:
 			heard[n] = true
 		u.sounds.clear()
-	for n in ["swing_big", "hit_big", "down"]:
+	check(UnderLogic.weapon_sound("curved_knives") == "blade" and UnderLogic.weapon_sound("nightstick") == "wood" and UnderLogic.weapon_sound("punch") == "", "weapons are not told apart")
+	var e := UnderLogic.open("rescue", "med", "jack", false, {"edge": {"rescue": true}})
+	e._enter_room(e.keys.find("I1"))
+	e.trans = {}
+	for i in 600:
+		e.safe_t = 0.0 if i > 300 else 9.0
+		for f in e.foes:
+			f["hp"] = 100000
+		e.step(DT, {"x": float(e.flow())} if i < 60 else {})
+		for n in e.sounds:
+			heard[n] = true
+		e.sounds.clear()
+	for n in ["foe_swing", "ally_hit", "hurt", "swing_big", "hit_big", "down"]:
 		check(heard.has(n), "a fight never asked for the sound %s: %s" % [n, heard.keys()])
 	var game: Node = root.get_node("Game")
 	var have := DirAccess.dir_exists_absolute(ProjectSettings.globalize_path("res://sounds"))
 	if have:
-		for n in ["swing", "swing_big", "kick", "hit", "hit_big", "hurt", "down", "boss_down", "prompt_ok", "prompt_miss", "jump", "crash", "knock"]:
+		for n in ["swing", "swing_big", "kick", "hit", "hit_big", "hurt", "down", "boss_down", "prompt_ok", "prompt_miss", "jump", "crash", "knock", "foe_swing", "ally_hit", "blade", "wood"]:
 			check(ResourceLoader.exists("res://sounds/%s_1.ogg" % n), "no sound file for %s" % n)
 			game.sfx(n)
 	game.sfx("nothing_by_this_name")

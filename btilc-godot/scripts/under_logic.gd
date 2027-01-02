@@ -797,6 +797,17 @@ func _step_fighter(f: Fighter, inp: Dictionary, delta: float) -> void:
 	_fall(f, delta)
 
 
+## What an enemy's weapon sounds like when it lands, going by the name of its attack strip.
+static func weapon_sound(strip: String) -> String:
+	for w in ["knife", "knives", "sword", "piercer", "rake", "hatchet"]:
+		if w in strip:
+			return "blade"
+	for w in ["bamboo", "nightstick", "staff"]:
+		if w in strip:
+			return "wood"
+	return ""
+
+
 var sounds: Array = []         # what should be heard this tick; whoever shows this plays them and empties it
 
 func _snd(n: String) -> void:
@@ -992,6 +1003,7 @@ func _step_member(m: Dictionary, delta: float) -> void:
 				m["state"] = "special"
 				m["t"] = 0.0
 				m["cool"] = 1.1 + slot * 0.13
+				_snd("swing" if slot % 2 == 0 else "ally_hit")     # the edge battles: a swing, or one landing
 			elif m["state"] != "special":
 				m["state"] = "idle"
 		return
@@ -1003,6 +1015,7 @@ func _step_member(m: Dictionary, delta: float) -> void:
 			m["state"] = "special"
 			m["t"] = 0.0
 			m["cool"] = 4.5 + slot * 0.5
+			_snd("swing")
 			_hit(foe, 1)
 			return
 	tx = clampf(tx, 30.0, width() - 30.0)
@@ -1069,6 +1082,7 @@ func _step_foe(b: Dictionary, delta: float) -> void:
 		"windup":
 			if b["t"] >= WIND_UP:
 				b["state"] = "strike"
+				_snd("foe_swing")
 				b["t"] = 0.0
 				b["hit_done"] = false
 		"strike":
@@ -1078,9 +1092,13 @@ func _step_foe(b: Dictionary, delta: float) -> void:
 					and (safe_t <= 0.0 or tgt != hero) and tgt.state != "swim":
 				b["hit_done"] = true
 				var dmg := int(ceil(atk["damage"] * LEVELS[level][1]))
+				var with: String = weapon_sound(String(atk.get("strip", "")))
+				if with != "":
+					_snd(with)
 				if tgt == hero:
 					_hurt(dmg, b["facing"])
 				else:
+					_snd("hurt")
 					# one of the others takes it, and can go down
 					hps[tgt.kind] -= dmg
 					tgt.vel = Vector2(b["facing"] * 160.0, -260.0)
