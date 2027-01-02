@@ -21,6 +21,13 @@ var partner_dir := 0          # one of eight headings, clockwise from north
 var partner_moving := false
 var trail := Trail.new()
 var brawl: Brawl = null       # the fight this room holds, if it has not been won yet
+var scene: Dictionary = {}    # who is here to be talked to at this point in the story (data/scenes.json)
+var talkers: Array = []       # {id, name, sheet, pos, facing, lines, talked, key, after_all}
+var near_talker: Dictionary = {}
+var say: Array = []           # talk for the screen to put up
+var alone := false            # nobody is with him here
+var done: Dictionary = {}
+var finished := false         # the scene's last talk has been had
 
 var _block := Vector2(12, 8)
 var _notice := 46.0
@@ -38,9 +45,52 @@ static func open(room_id: String, done := {}, level := "med") -> RoomLogic:
 	r.setup(room_id, all, tex.get_image())
 	r.add_people((load("res://data/cast.json") as JSON).data)
 	var enc: Dictionary = (load("res://data/encounters.json") as JSON).data
-	if enc.has(room_id) and not done.has(enc[room_id]["id"]):
+	if enc.has(room_id) and not done.has(enc[room_id]["id"]) and (not enc[room_id].has("needs") or done.has(enc[room_id]["needs"])):
 		r.brawl = Brawl.open(r, enc[room_id], level)
+	r.done = done
+	var sc: Dictionary = (load("res://data/scenes.json") as JSON).data
+	var now := ""
+	for s in sc["order"]:
+		if not done.has(s):
+			now = s
+			break
+	for s in sc["scenes"]:
+		if s["room"] == room_id and s["when"] == now:
+			r.scene = s
+			r.alone = not s["partner"]
+			for p in s["people"]:
+				r.talkers.append({"id": p["id"], "name": p["name"], "sheet": p["sheet"], "pos": r.reachable_near(Vector2(p["x"], p["y"])), "facing": 4,
+					"lines": p["lines"], "talked": false, "key": p.get("key", false), "after_all": p.get("after_all", false)})
 	return r
+
+
+## Is this one in the room yet? Some only come once everyone else has been spoken to.
+func here(t: Dictionary) -> bool:
+	if not t["after_all"]:
+		return true
+	for o in talkers:
+		if not o["after_all"] and not o["talked"]:
+			return false
+	return true
+
+
+func _step_talk(inp: Dictionary) -> void:
+	near_talker = {}
+	for t in talkers:
+		if here(t) and pos.distance_to(t["pos"]) <= 50.0 and (near_talker.is_empty() or pos.distance_to(t["pos"]) < pos.distance_to(near_talker["pos"])):
+			near_talker = t
+	for t in talkers:
+		t["facing"] = WorldLogic.heading(pos - t["pos"])
+	if near_talker.is_empty() or finished or not inp.get("action", false):
+		return
+	say.append(near_talker["lines"])
+	near_talker["talked"] = true
+	if near_talker["key"]:
+		finished = true
+		if scene.get("starts_fight", false) and brawl != null:
+			brawl._begin()
+		elif scene["sets"] != "":
+			done[scene["sets"]] = true
 
 
 func setup(room_id: String, all: Dictionary, mask: Image) -> void:
@@ -123,7 +173,7 @@ func _floor_at(p: Vector2) -> bool:
 		and _bit(p.x - _half.x, p.y + _half.y) and _bit(p.x + _half.x, p.y + _half.y)
 
 
-const CELL := 16.0
+const CELL := 8.0
 var _fields := {}      # target cell -> steps to it from every cell that can be stood on
 
 
@@ -140,10 +190,10 @@ const NEAR := [Vector2i(0, 0), Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), 
 
 ## The cell itself if it can be stood in, or the nearest one round it that can.
 func _standable(c: Vector2i) -> Vector2i:
-	for ring in 4:
+	for ring in 8:
 		for d in NEAR:
 			var n: Vector2i = c + d * (ring + 1 if d != Vector2i.ZERO else 0)
-			if _floor_at(_centre(n)):
+			if foot_ok(_centre(n)):
 				return n
 	return c
 
@@ -157,7 +207,7 @@ func _field(goal: Vector2i) -> Dictionary:
 		var c: Vector2i = queue.pop_front()
 		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
 			var n: Vector2i = c + d
-			if not dist.has(n) and _floor_at(_centre(n)):
+			if not dist.has(n) and foot_ok(_centre(n)):
 				dist[n] = dist[c] + 1
 				queue.append(n)
 	if _fields.size() > 400:
@@ -184,7 +234,7 @@ func toward(from: Vector2, to: Vector2) -> Vector2:
 	var clear := true
 	var n := int(from.distance_to(to) / 8.0)
 	for i in range(1, n + 1):
-		if not _floor_at(from.lerp(to, float(i) / (n + 1))):
+		if not foot_ok(from.lerp(to, float(i) / (n + 1))):
 			clear = false
 			break
 	if clear:
@@ -268,8 +318,12 @@ func step(delta: float, inp: Dictionary) -> bool:
 			partner += to.limit_length(_speed * 1.1 * delta)
 			partner_dir = WorldLogic.heading(to)
 			partner_moving = true
+	var fighting := brawl != null and brawl.phase == "fight"
+	if not fighting:
+		_step_talk(inp)
 	if brawl != null:
-		brawl.step(delta, inp)
+		if fighting or brawl.phase != "fight":
+			brawl.step(delta, inp)
 		if brawl.phase == "fight":
 			return false      # nobody walks out of this
 	near = {}

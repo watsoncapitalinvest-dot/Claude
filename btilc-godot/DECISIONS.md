@@ -129,9 +129,19 @@ Code in `scripts/street.gd`; who stands where and every number in `data/street.j
 - **Too easy and too short as it stands:** the test player does the walk in ten seconds. It is about 450 units from the alley to the Dragon.
 - The old side-on foggy alley chapter is removed. Its painting is unused.
 
+## The Dragon, the White Tiger, Gracie's place (top-down, talk first)
+Who stands where and what they say is `data/scenes.json` and `story/lines.txt`. Walk up, press Z.
+
+- **The Dragon.** Uncle Chu, Eddie and a waiter are there. Once all three have been spoken to, Gracie comes in; talking to her moves the story on. Eddie lends a car, which is parked outside.
+- **The car** is the truck's handling under a brown box. From here until Gracie's place Wang is not with you.
+- **The White Tiger.** Jack alone. Talk to the madam and the three Storms walk in. Two carry Miao Yin out and cannot be stopped; Rain fights you and cannot be hurt. It ends after twelve seconds or when you are down to your last point of health, with Jack on the floor, and cuts to Gracie's place.
+- **Gracie's place.** Wang, Eddie and Margo, then Gracie. Talking to her opens the way down under the Wing Kong and brings Wang back.
+- **Mine:** every line of talk, where everyone stands, "speak to everyone before she arrives", the twelve seconds.
+- **Stand-ins:** Eddie, Chu, Margo, the waiter, the madam and the girls are green Jacks. The Storms walk in rather than coming through the roof.
+- The old side-on White Tiger chapter is removed.
+
 ## Still the interim versions
-- The White Tiger is still the side-on chapter. It is to be rebuilt top-down to the plan agreed in chat.
-- Nothing from that plan after the arrival at the Dragon is built yet.
+- Under the Wing Kong and the second descent are still as first built. The plan agreed in chat for them (air, the lift race, the capture, detention, three stars, prompts) is not built yet.
 
 ## Not built, and why
 - Any dialogue, the ending, the wheelchairs, guns, creatures.

@@ -26,12 +26,8 @@ RED3 = ['Brawler', 'Striker', 'Staff']
 CHAPTERS = {
     # The airport is a top-down scene now (data/encounters.json). These two are still the interim side-on
     # versions and are to be rebuilt top-down: John: "side scrolling should only be for the underground maps".
-    'white_tiger': {
-        'name': 'The White Tiger', 'needs': 'alley', 'goal': 'She was taken to the White Tiger',
-        'from_room': 'U08', 'from_mark': 4, 'rooms': ['T1', 'T2'], 'party': [],
-        'ends': {'room': 'U08', 'mark': 2}},
     'wing_kong': {
-        'name': 'Beneath the Wing Kong', 'needs': 'white_tiger', 'goal': 'Find a way in at the Wing Kong: the receiving department',
+        'name': 'Beneath the Wing Kong', 'needs': 'gracie', 'goal': 'Find a way in at the Wing Kong: the receiving department',
         'from_room': 'U12', 'from_mark': 2,          # script: in through the receiving department and down its stairs
         'rooms': ['N01', 'N02',                      # the Ho Tai storeroom, the dusty one and the lift behind its wall
                   'A2', 'A3', 'A4', 'N04',           # flooded out into the Upside-Down Hell, up to the grate, the River of Ashes

@@ -250,6 +250,9 @@ const SURFACE := [
 	{"id": "airport", "goal": "Drive Wang to the airport", "room": "X03", "name": "The airport"},
 	{"id": "chase", "goal": "Follow that car", "room": "", "name": "The chase"},
 	{"id": "alley", "goal": "Lead Jack to the Dragon of the Black Pool", "room": "U07", "name": "The road to the Dragon"},
+	{"id": "dragon", "goal": "Talk to everyone in the Dragon of the Black Pool", "room": "U07", "name": "The Dragon"},
+	{"id": "white_tiger", "goal": "Drive to the White Tiger. Jack goes in alone", "room": "U08", "name": "The White Tiger"},
+	{"id": "gracie", "goal": "Talk to everyone at Gracie's place", "room": "U10", "name": "Gracie's place"},
 ]
 
 

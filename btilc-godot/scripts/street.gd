@@ -27,6 +27,8 @@ var partner := Vector2.ZERO
 var partner_dir := 4
 var partner_moving := false
 var partner_hidden := false
+var alone := false          # the other one is not with him just now
+var car_lent := false       # what he drives is a borrowed car, not the truck
 var trail := Trail.new()
 
 # the chase
@@ -186,6 +188,11 @@ func step(delta: float, inp: Dictionary) -> String:
 				_set_escort()
 		"escort":
 			_step_escort(delta, inp)
+		"over":
+			# After the restaurant there is a car to use, and from then until Gracie's he is on his own.
+			if done.has("dragon") and wl.truck_gone:
+				_give_car()
+			alone = done.has("dragon") and not done.has("gracie")
 	_follow(delta)
 	if phase in ["stuck", "go", "flash", "escort"]:
 		return ""
@@ -209,10 +216,29 @@ func _follow(delta: float) -> void:
 			trail.reset(pos)
 		trail.push(pos)
 		to = trail.at(16.0) - partner
+	if alone:
+		partner_hidden = true
+		partner = wl.truck
+		partner_moving = false
+		return
 	partner_moving = to.length() > 1.0
 	if partner_moving:
 		partner += to.limit_length(float(wl.cfg["jack"]["speed"]) * 1.15 * delta)
 		partner_dir = WorldLogic.heading(to)
+
+
+func _give_car() -> void:
+	var door: Vector2 = wl.entrance(cfg["escort"]["to"])["access_v"]
+	for r in range(2, 40):
+		for a in 16:
+			var p := door + Vector2.from_angle(TAU * a / 16.0) * (r * 8.0)
+			for d in [2, 0]:
+				if wl.truck_ok(p, d) and not wl.truck_has(wl.jack, 12.0):
+					wl.truck = p
+					wl.truck_dir = d
+					wl.truck_gone = false
+					car_lent = true
+					return
 
 
 # ---------- the chase ----------

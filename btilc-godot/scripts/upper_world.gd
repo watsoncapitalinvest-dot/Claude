@@ -187,7 +187,15 @@ func _sync_street() -> void:
 	car.position = street.car
 	car.rotation = WorldLogic.DIRS[street.car_dir].angle() + PI / 2.0
 	car.get_child(1).rotation = -car.rotation
-	truck.visible = not logic.truck_gone
+	truck.visible = not logic.truck_gone and not street.car_lent
+	# The borrowed car. John: "it should be the brown car from the movie." Nobody has drawn it: a brown box.
+	if street.car_lent and street.phase == "over":
+		car.visible = true
+		car.position = logic.truck
+		car.rotation = WorldLogic.DIRS[logic.truck_dir].angle() + PI / 2.0
+		car.get_child(0).color = Color(0.45, 0.28, 0.14)
+		car.get_child(0).scale = Vector2(1.3, 1.5)
+		car.get_child(1).rotation = -car.rotation
 	# everyone standing in the road, then the men in the fight
 	var want: Array = street.figures()
 	var fight: Array = street.brawl.foes if street.brawl != null else []

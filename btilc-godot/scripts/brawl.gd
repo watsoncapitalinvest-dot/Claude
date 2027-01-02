@@ -17,6 +17,8 @@ var hero_kind := "jack"
 var partner_fights := true # false: he cannot see, and a man who reaches him hurts you
 var k := 1.0               # the size of the figures here against a room's
 var begun := 0
+var fight_t := 0.0
+var fell := false           # a fight that cannot be won ended with him on the floor
 var def: Dictionary
 var level := "med"
 var phase := "idle"        # idle, fight, won
@@ -56,7 +58,7 @@ func reset() -> void:
 	stand = []
 	atk = {}
 	for s in def.get("stand", []):
-		stand.append({"id": s["id"], "name": s["name"], "sheet": s["sheet"], "pos": Vector2(s["x"], s["y"]), "facing": 4, "state": "stand", "t": 0.0})
+		stand.append({"id": s["id"], "name": s["name"], "sheet": s["sheet"], "pos": room.reachable_near(Vector2(s["x"], s["y"])), "facing": 4, "state": "stand", "t": 0.0})
 
 
 func locked() -> bool:
@@ -73,6 +75,7 @@ func _who(id: String) -> Dictionary:
 func _begin() -> void:
 	phase = "fight"
 	begun += 1
+	fight_t = 0.0
 	if def.has("exit"):
 		way_out = room.reachable_near(Vector2(def["exit"][0], def["exit"][1]))
 	var grabbers: Array = []
@@ -81,7 +84,8 @@ func _begin() -> void:
 	for i in def["spawns"].size():
 		var p: Array = def["spawns"][i]
 		foes.append({"pos": room.reachable_near(Vector2(p[0], p[1])), "facing": 4, "hp": int(def["foe"]["hp"]), "state": "walk", "t": 0.0,
-			"grab": grabbers.has(i), "slot": i, "hit_done": false, "flash": 0.0})
+			"grab": grabbers.has(i), "slot": i, "hit_done": false, "flash": 0.0,
+			"sheet": def["sheets"][i] if def.has("sheets") else def["foe"].get("sheet", "")})
 
 
 func alive(f: Dictionary) -> bool:
@@ -126,6 +130,13 @@ func step(delta: float, inp: Dictionary) -> void:
 		if not f["grab"] and alive(f):
 			left += 1
 	var taken: Dictionary = _who(def.get("taken", ""))
+	fight_t += delta
+	if def.has("rigged"):
+		# This one cannot be won. It ends when they have what they came for and he has had enough.
+		if (taken.is_empty() or taken["state"] == "gone") and (fight_t >= float(def["rigged"]["after"]) or hp <= 1):
+			fell = true
+			phase = "won"
+		return
 	if left == 0 and (taken.is_empty() or taken["state"] == "gone"):
 		phase = "won"
 
@@ -162,6 +173,8 @@ func hit(f: Dictionary, damage: int, from: Vector2) -> void:
 	f["flash"] = 0.15
 	if f["grab"]:
 		return
+	if def.has("rigged"):
+		damage = 0            # he can hit them all he likes
 	f["hp"] -= damage
 	f["pos"] = room.slide(f["pos"], from * 10.0 * k)
 	f["state"] = "down" if f["hp"] <= 0 else "hurt"
@@ -212,8 +225,8 @@ func _step_foe(f: Dictionary, delta: float) -> void:
 			for g in foes:
 				both = both and (not g["grab"] or g["pos"].distance_to(girl["pos"]) < 26.0)
 			if f["pos"].distance_to(girl["pos"]) < 60.0:
-				var other: Dictionary = _who(def["shoved"])
-				if other["state"] == "stand":
+				var other: Dictionary = _who(def.get("shoved", ""))
+				if not other.is_empty() and other["state"] == "stand":
 					other["state"] = "down"
 			if both:
 				girl["state"] = "carried"
@@ -232,7 +245,7 @@ func _step_foe(f: Dictionary, delta: float) -> void:
 		return
 	match f["state"]:
 		"walk":
-			var target: Vector2 = room.pos if f["slot"] % 2 == 0 else room.partner
+			var target: Vector2 = room.pos if f["slot"] % 2 == 0 or def.has("rigged") else room.partner
 			var to: Vector2 = target - f["pos"]
 			if to.length() > 26.0 * k:
 				_walk(f, target, speed, delta)
@@ -244,7 +257,7 @@ func _step_foe(f: Dictionary, delta: float) -> void:
 			if f["t"] >= WIND_UP:
 				f["state"] = "strike"
 				f["t"] = 0.0
-				var at_him: bool = f["slot"] % 2 == 0 and f["pos"].distance_to(room.pos) <= 34.0 * k
+				var at_him: bool = (f["slot"] % 2 == 0 or def.has("rigged")) and f["pos"].distance_to(room.pos) <= 34.0 * k
 				var at_blind: bool = f["slot"] % 2 == 1 and not partner_fights and f["pos"].distance_to(room.partner) <= 34.0 * k
 				if (at_him or at_blind) and safe_t <= 0.0:
 					_hurt(int(ceil(float(def["foe"]["damage"]) * UnderLogic.LEVELS[level][1])))
@@ -279,6 +292,8 @@ func _walk(f: Dictionary, to: Vector2, speed: float, delta: float) -> void:
 
 func _hurt(damage: int) -> void:
 	hp -= damage
+	if def.has("rigged"):
+		hp = maxi(hp, 1)
 	safe_t = 0.8
 	if hp <= 0:
 		# Knocked out: it starts again from the walk in.

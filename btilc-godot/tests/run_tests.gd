@@ -16,7 +16,7 @@ var grid := PackedByteArray()       # where Jack's feet fit, on the coarse grid
 func _initialize() -> void:
 	wl = WorldLogic.load_default()
 	_build_grid()
-	for t in ["test_data", "test_walk_rules", "test_every_door", "test_rooms", "test_cast", "test_airport", "test_street", "test_under_data", "test_under_moves", "test_under_routes", "test_under_random", "test_truck", "test_drive_to_chinatown", "test_fifty_random_runs", "test_real_scenes"]:
+	for t in ["test_data", "test_walk_rules", "test_every_door", "test_rooms", "test_cast", "test_airport", "test_street", "test_talk_scenes", "test_under_data", "test_under_moves", "test_under_routes", "test_under_random", "test_truck", "test_drive_to_chinatown", "test_fifty_random_runs", "test_real_scenes"]:
 		var before := failures.size()
 		var t0 := Time.get_ticks_msec()
 		var note = await call(t)
@@ -672,6 +672,92 @@ func test_street():
 	return ", ".join(notes)
 
 
+# ---------- the Dragon, the White Tiger, Gracie's place ----------
+
+func _go_talk(r: RoomLogic, who: String) -> bool:
+	var t := {}
+	for x in r.talkers:
+		if x["id"] == who:
+			t = x
+	for i in 60 * 30:
+		if r.pos.distance_to(t["pos"]) <= 40.0:
+			break
+		var d: Vector2 = r.toward(r.pos, t["pos"])
+		var before := r.pos
+		r.step(DT, {"x": signf(d.x) if absf(d.x) > 0.2 else 0.0, "y": signf(d.y) if absf(d.y) > 0.2 else 0.0})
+		if r.pos == before:      # caught on a corner: nudge along the other axis, as a player would
+			r.step(DT, {"x": signf(d.x) if absf(d.x) <= 0.2 else 0.0, "y": signf(d.y) if absf(d.y) <= 0.2 else 0.0})
+	if r.pos.distance_to(t["pos"]) > 50.0:
+		return false
+	r.step(DT, {"action": true})
+	return t["talked"]
+
+
+func test_talk_scenes():
+	var lines := {}
+	var f := FileAccess.open("res://story/lines.txt", FileAccess.READ)
+	while not f.eof_reached():
+		var l := f.get_line().strip_edges()
+		if l.begins_with("[") and l.ends_with("]"):
+			lines[l.substr(1, l.length() - 2)] = true
+	# The Dragon: everyone first, then she comes in, and talking to her moves the story on.
+	var done := {"airport": true, "chase": true, "alley": true}
+	var r := RoomLogic.open("U07", done)
+	if not check(r.talkers.size() == 4 and not r.alone, "the Dragon has nobody to talk to"):
+		return
+	for t in r.talkers:
+		check(lines.has(t["lines"]), "no lines written for %s" % t["lines"])
+	var last: Dictionary = r.talkers[3]
+	check(not r.here(last), "she is there before anyone has been spoken to")
+	for who in ["chu", "eddie", "waiter"]:
+		check(_go_talk(r, who), "could not walk up to %s and talk" % who)
+	check(r.here(last) and not done.has("dragon") and r.say.size() == 3, "talking to the three did not bring her in")
+	check(_go_talk(r, "gracie") and done.has("dragon") and r.finished, "talking to her did not finish the Dragon")
+	check(RoomLogic.open("U07", done).talkers.is_empty(), "they are all still standing there afterwards")
+	# A car is lent, and he is on his own.
+	wl.reset()
+	wl.truck_gone = true
+	wl.place_at_entrance("U07")
+	var st := Street.open(wl, done, "med")
+	st.phase = "over"
+	st.step(DT, {})
+	check(not wl.truck_gone and st.car_lent and wl.truck_ok(wl.truck, wl.truck_dir) and wl.truck.distance_to(wl.jack) < 200.0, "no car outside the Dragon")
+	check(st.alone and st.partner_hidden, "Wang is still walking behind him")
+	var path := _truck_path(wl.entrance("U08")["access_v"], 90.0)
+	check(path.size() > 1, "the car cannot be driven to the White Tiger")
+	wl.reset()
+	# The White Tiger: alone, talk, then three come in, two take her, and the third cannot be beaten.
+	for lvl in ["easy", "call_the_president"]:
+		r = RoomLogic.open("U08", done, lvl)
+		var b := r.brawl
+		if not check(b != null and r.alone and b.phase == "idle" and b.stand.size() == 1, "the White Tiger is not set for him to walk in alone"):
+			return
+		for i in 120:
+			r.step(DT, {"x": 0.0, "y": -1.0})
+		check(b.phase == "idle", "the fight started before he spoke to anyone")
+		check(_go_talk(r, "madam") and b.phase == "fight" and b.foes.size() == 3, "talking to her did not bring the three in")
+		var ticks := 0
+		while b.phase == "fight" and ticks < 60 * 40:
+			r.step(DT, _brawl_bot(r))
+			ticks += 1
+		check(b.phase == "won" and b.fell and b.hp >= 1 and b.restarts == 0, "the fight that cannot be won did not end with him down: %s after %.0fs" % [b.phase, ticks / 60.0])
+		check(b._who("miao")["state"] == "gone", "she was not carried out")
+		for fo in b.foes:
+			check(fo["hp"] > 900, "one of the three was hurt badly")
+		check(b.def["then"] == "U10" and lines.has(b.def["after"]), "it does not cut to Gracie's place")
+	done["white_tiger"] = true
+	check(RoomLogic.open("U08", done).brawl == null, "the three are waiting at the White Tiger again")
+	# Gracie's place.
+	r = RoomLogic.open("U10", done)
+	if not check(r.talkers.size() == 4 and r.alone, "nobody at Gracie's place"):
+		return
+	for who in ["wang", "eddie", "margo"]:
+		check(_go_talk(r, who), "could not walk up to %s and talk" % who)
+	check(_go_talk(r, "gracie") and done.has("gracie"), "talking to her did not finish Gracie's place")
+	check(not RoomLogic.open("U10", done).alone, "Wang is not back with him after Gracie's")
+	return "Dragon: 3 then Gracie; a car lent; White Tiger: talk, three in, she is carried out, he goes down; Gracie's place: 3 then Gracie"
+
+
 # ---------- underground ----------
 
 ## The airport: walk toward the two women, six come in from every side, two carry one off, the other is
@@ -803,7 +889,7 @@ func test_under_data():
 		for seg in b["defeat"]:
 			var old: bool = String(seg["dir"]).begins_with("cast")
 			check(ResourceLoader.exists("res://%s/%s_%s.png" % [seg["dir"], seg["strip"], "right" if old else "R"]), "%s: no %s" % [b["id"], seg["strip"]])
-	check(game.route_from("U12", 2) == "" and game.locked_by("U12", 2) == "The White Tiger", "the Wing Kong is open before the White Tiger: '%s'" % game.locked_by("U12", 2))
+	check(game.route_from("U12", 2) == "" and game.locked_by("U12", 2) == "Gracie's place", "the Wing Kong is open before Gracie's place: '%s'" % game.locked_by("U12", 2))
 	check(game.objective() == "Drive Wang to the airport" and game.next_step()["room"] == "X03", "the story does not start at the airport")
 	check(game.route_from("U15", 4) == "", "the second descent is open before the first is done")
 	game.done = {"wing_kong": true}
@@ -828,7 +914,7 @@ func test_under_data():
 			clips.append(a["clip"])
 		for c in clips:
 			check(ResourceLoader.exists(dir + c + "_R.png") and ResourceLoader.exists(dir + c + "_L.png"), "%s: no strip for %s" % [who, c])
-	check(rooms == 46, "expected 46 rooms in the three chapters, found %d" % rooms)
+	check(rooms == 44, "expected 44 rooms in the two chapters, found %d" % rooms)
 	return "%d rooms in five chapters, %d ledges, each with something to jump from" % [rooms, ledges]
 
 
@@ -1146,7 +1232,7 @@ func _under_bot(u: UnderLogic) -> Dictionary:
 ## Both chapters, start to finish, as Jack and as Wang, on every difficulty, with real input and nothing skipped.
 func test_under_routes():
 	var notes: Array[String] = []
-	var fought := {"white_tiger": 2, "wing_kong": 7, "rescue": 7}
+	var fought := {"wing_kong": 7, "rescue": 7}
 	for cid in fought:
 		for who in ["jack", "wang"]:
 			var times: Array[String] = []
@@ -1185,7 +1271,7 @@ func test_under_random():
 	var moved := 0
 	for run in 40:
 		rng.seed = 500 + run
-		var cid: String = ["wing_kong", "rescue", "white_tiger"][run % 3]
+		var cid: String = ["wing_kong", "rescue"][run % 2]
 		var u := UnderLogic.open(cid, ["easy", "med", "hard", "call_the_president"][run % 4], ["jack", "wang"][(run / 2) % 2])
 		_settle(u)
 		u._enter_room(rng.randi_range(0, u.keys.size() - 1))
@@ -1383,7 +1469,7 @@ func test_real_scenes():
 	for i in 4:
 		await physics_frame
 	check(game.screen.way_down == "" and game.screen.hint.text.contains("not yet"), "Egg's stairs are open before the Wing Kong is done: '%s'" % game.screen.hint.text)
-	game.done = {"airport": true, "alley": true, "white_tiger": true}
+	game.done = {"airport": true, "chase": true, "alley": true, "dragon": true, "white_tiger": true, "gracie": true}
 	game.talk = []
 	game.hero = "wang"
 	game.show_interior(game.world.entrance("U12"), 2)
