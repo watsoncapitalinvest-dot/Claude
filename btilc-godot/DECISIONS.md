@@ -40,12 +40,12 @@ Each of these is mine, not the handoff's. Say the word and any of them changes.
 - Escape in the game goes back to the menu; New Game starts over from the market.
 
 ## The rooms
-- The twelve rooms from the interiors pack are top-down and walked with the overhead Jack, as you said. Side-scrolling is kept for the underworld.
-- Each is shown one painted pixel to one screen pixel, centred, with Jack at half his sheet's size and walking at 120 pixels a second.
+- The twelve rooms from the interiors pack are top-down and walked with the overhead Jack, as you said. The underground is side-scrolling.
+- Each is shown one painted pixel to one screen pixel, centred, with Jack and the cast at three quarters of their sheets' size (raised from half: they read too small) and Jack walking at 120 pixels a second.
 - **Where Jack can walk in each room is my reading of the painting by eye** — the pack supplies no collision and says its markers are not collision. Every floor plan is written out in `tools/build_rooms.py` (`W` floor, `B` furniture) and is the first thing to correct if a room feels wrong.
 - Jack arrives just inside marker 1 and leaves by walking back out through it, onto the pavement at the same door.
 - Standing by a marked feature names it on screen. Nothing in a room does anything yet.
-- The employee lift (U11), the underground stairs (U15) and the concealed passage (U08) say "the way down — not built yet".
+- The employee lift (U11) and the underground stairs (U15) are the two ways down. The concealed passage (U08) says "not built yet".
 - **Guesses worth checking:** in the White Tiger I let Jack through the side walls between the gold-capped posts, into the dressing room and the bedroom. In the Black Pool I could find no painted doorway from the dining room into the kitchen or behind the bar, so neither can be walked into.
 - Walled off or solid, so Jack can only walk up to them: the market's wager room, the airport garage's parking office, the basement crawl space, Wing Kong's front-desk booth, the pier office.
 - **U04 has a door on the map and no room in the pack.** It says "locked".
@@ -56,13 +56,45 @@ Each of these is mine, not the handoff's. Say the word and any of them changes.
 - Four of them stand in rooms. **Who stands where is my choice** — one line each in `data/cast.json`, move or delete any:
   David Lo Pan (elder) and Lightning in the Wing Kong Exchange lobby, Thunder in the receiving department, Rain in the White Tiger parlor.
 - They do not move or fight. They turn to face Jack (the pack has eight overhead facings and no overhead walk frames), he cannot walk through them, and standing close names them on screen.
-- Sorcerer Lo Pan is not placed anywhere: he belongs underground. Everything side-view in the pack (walks, attacks, the crossed-pinky gesture) is stored and unused until the underworld.
+- Sorcerer Lo Pan is not in any room: he is underground.
 - Nobody stands on the street map.
 
+## The underground
+Built from the Beneath Chinatown pack, which is keyed to the film's scene order. **From the pack, used as given:** the rooms, their order, which strips read right to left (B, D, H, J), the two routes, and all 42 ledges.
+
+- **Route one:** the employee lift in the Wing Kong lobby → A → B → C → D → E1 → E2 → up into the receiving department.
+- **Route two:** the stairs in Egg Shen's garage → G → H → I → J → K → out into the street.
+- Stand by the lift or the stairs and press Z to go down. Walking back out of the first room takes you back up.
+- Jack walks the open lane painted along the bottom of every strip, jumps onto the ledges (landed on from above, jumped up through from below), and swims in A2 and D3 — the two rooms the pack calls "the main submerged side views".
+- **Not playable, because the pack puts them on neither route:** E3–E4 (the separate abduction branch) and all of F (palace cutaways that "do not establish adjoining rooms"). Their art is in the project.
+- **The pack says these are inferred, and I have followed it anyway:** room adjacency throughout; C4 the green-pillar garage sitting between the stone chamber and the warehouse; D1 and D2 being the same warehouse dry and flooded (they are walked through one after the other, not swapped in place); A2 and A3 being one chamber at two heights (likewise walked through in turn).
+
+My calls, all in `tools/build_underworld.py`:
+- **Where route two comes out:** the pack says "the exact surface destination is inferred". I put Jack on the street at the tenement's alley door (U06).
+- **Where route one comes out:** in the receiving department beside the freight lift.
+- **Only the ledges in the pack's data can be stood on.** Painted stairs, balconies, ladders and the rope in K3 are scenery; the pack says painted platforms exist but gives no tested collision for them.
+- **Figures are drawn at one and a half times their sheets** ("the characters are too small" at 1). `FIGURE_SCALE`.
+- Jack's feet rest at y 470 on the lane. He runs at 250 px a second and jumps about 146 px, because the pack's lowest ledges sit up to 140 above the lane.
+
+## The fights
+The cast pack ships "no hitboxes or gameplay scripts", so everything about how a fight works is mine.
+
+- **Who and where** follows the pack's own room notes: Rain in J1 (the wedding hall battle), Lo Pan in J3 (the golden hall knife duel), Thunder in K1 ("the corridor where Thunder swells"), Lightning in K3 (the rope shaft). Route one has no fights: the pack mentions guards there and there is no guard art.
+- Whoever holds a room wakes when Jack is well inside it, and the room shuts until he is beaten.
+- Each walks up, **shows his attack for half a second before it lands**, strikes, then stands open for three quarters of a second. Attacks use the pack's own four-frame strips; Thunder's defeat plays his burst.
+- Jack has a punch (Z, 1 damage) and a kick (X, 2 damage, longer and slower), and a second of safety after being hit.
+- **Ducking avoids the eye beam and the lightning bolt**, which are painted at head height.
+- Beaten, Jack gets up at the start of that strip with full health and the fights in it start over.
+- **The menu's difficulty now does something:** enemy health ×0.7 / 1 / 1.4 / 2, enemy damage ×0.5 / 1 / 1 / 1.5, Jack's health 14 / 10 / 8 / 6 (Easy / Med / Hard / Call the President).
+- Hit points, reach and damage per enemy are in the `BOSSES` table.
+- Jack's knife, gun, throw and climb poses are in his sheet and unused.
+
 ## Not built, and why
-- **No enemies, roadblocks or pickups** on the map or in the rooms. No art or design for them was supplied.
-- **Nothing underground.** The side-view code and Jack's side sheet (`scripts/interior.gd`, `interior_logic.gd`, `lantern/side.*`) are still in the project, unused, for when it is.
-- No sound, no saving.
+- **No ordinary enemies** anywhere: no art for guards or creatures was supplied. Nothing on the street map or in the top-down rooms can hurt Jack.
+- **The White Tiger's concealed passage** goes nowhere: the pack connects nothing to it.
+- **Sorcerer Lo Pan's crossed-pinky gesture, elder Lo Pan's seated command** and the wedding itself are not staged. There is no story, dialogue or ending screen; finishing a route puts you back on the surface.
+- No sound, no saving. What you have beaten is remembered only until you come back up.
+- `scripts/interior.gd` and `interior_logic.gd` are the old stand-in side room, unused.
 
 ## Technical
 - Godot 4.4, GDScript, Compatibility renderer, 960 × 540 stretched to fit.

@@ -13,6 +13,9 @@ SRC, SWIM = sys.argv[1], sys.argv[2]
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 
 # --- not in the pack: the programmer's calls -------------------------------------------------
+# How big Jack and the cast are drawn underground, against their sheets. John: "the characters are too small" at 1.
+# Reach and walking speed below are written for the sheet's own size and are multiplied by this.
+FIGURE_SCALE = 1.5
 FLOOR_Y = 470          # where feet rest on the open foreground lane painted along every strip
 # Rooms that are played swimming. The pack: "A2 and D3 are the main submerged side views."
 # top = how high the swimmer's waist may go, in strip pixels.
@@ -68,12 +71,15 @@ for rid, r in ROUTES.items():
     on = [q for q in last['rooms'] if keys.index(q['key']) <= keys.index(r['last_room'])]
     last['span'] = [min(q['x'] for q in on), max(q['x'] for q in on) + RW]
 for b in BOSSES:
+    b['speed'] = round(b['speed'] * FIGURE_SCALE ** 0.5)
+    for a in b['attacks']:
+        a['reach'] = round(a['reach'] * FIGURE_SCALE)
     b['strip_code'] = room_strip[b['room']]
     assert any(b['strip_code'] in r['strips'] for r in ROUTES.values())
 
 shutil.copy(os.path.join(SWIM, 'Jack_Swim.png'), os.path.join(OUT, 'swim/Jack_Swim.png'))
 shutil.copy(os.path.join(SWIM, 'swim.json'), os.path.join(OUT, 'swim/swim.json'))
-json.dump({'room': [RW, RH], 'floor_y': FLOOR_Y, 'strips': strips, 'routes': ROUTES, 'bosses': BOSSES},
+json.dump({'room': [RW, RH], 'floor_y': FLOOR_Y, 'figure_scale': FIGURE_SCALE, 'strips': strips, 'routes': ROUTES, 'bosses': BOSSES},
           open(os.path.join(OUT, 'data/underworld.json'), 'w'), indent=1, ensure_ascii=False)
 for rid, r in ROUTES.items():
     print(rid, ' -> '.join(q['key'] for c in r['strips'] for q in (strips[c]['rooms'][::1]) if strips[c]['span'][0] <= q['x'] < strips[c]['span'][1]))

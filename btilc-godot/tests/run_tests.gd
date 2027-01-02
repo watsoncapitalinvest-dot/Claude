@@ -557,7 +557,7 @@ func test_under_moves():
 	_idle(u, 2, {"x": 1.0})
 	check(u.swimming and u.state == "swim" and u.room["key"] == "A2", "not swimming in A2: %s" % u.state)
 	_idle(u, 400, {"y": -1.0})
-	check(is_equal_approx(u.pos.y, 110.0), "swam out of the top of the water: %s" % u.pos)
+	check(is_equal_approx(u.pos.y, 70.0 + 40.0 * u.scale), "swam out of the top of the water: %s" % u.pos)
 	var x0 := u.pos.x
 	_idle(u, 60, {"x": 1.0})
 	check(u.pos.x - x0 > 100.0 and u.pos.x - x0 < 140.0, "swim speed: %.0f px in a second" % (u.pos.x - x0))
@@ -584,7 +584,7 @@ func test_under_moves():
 	check(th["state"] != "wait" and u.boss == th, "Thunder did not wake when Jack came in")
 	u.pos.x = 760.0
 	_idle(u, 30, {"x": 1.0})
-	check(u.pos.x <= 744.0, "walked out of Thunder's room past him: %s" % u.pos)
+	check(u.pos.x <= 738.0, "walked out of Thunder's room past him: %s" % u.pos)
 	# stand still and be hit: the wind-up is seen first
 	u.pos.x = 300.0
 	var wind := 0
@@ -604,13 +604,13 @@ func test_under_moves():
 	u.safe_t = 30.0  # not to be knocked about while the two hits are measured
 	u.pos.y = u.floor_y
 	u.vel = Vector2.ZERO
-	u.pos.x = th["pos"].x - 40.0
+	u.pos.x = th["pos"].x - 60.0
 	u.facing = 1
 	u.state = "idle"
 	u.step(DT, {"action": true})
 	_idle(u, 30, {})
 	check(th["hp"] == bhp - 1, "a punch took %d off Thunder" % (bhp - th["hp"]))
-	u.pos = Vector2(th["pos"].x - 50.0, u.floor_y)
+	u.pos = Vector2(th["pos"].x - 75.0, u.floor_y)
 	u.vel = Vector2.ZERO
 	u.facing = 1
 	u.state = "idle"
@@ -657,10 +657,10 @@ func _under_bot(u: UnderLogic) -> Dictionary:
 	if b["state"] == "dying":
 		return {}
 	if b["state"] in ["windup", "strike"]:
-		return {"x": -toward} if absf(dx) < 150.0 else {}
+		return {"x": -toward} if absf(dx) < 110.0 * u.scale + 20.0 else {}
 	if u.busy():
 		return {}
-	if absf(dx) > 56.0:
+	if absf(dx) > 50.0 * u.scale:
 		return {"x": toward}
 	if u.facing != int(toward):
 		return {"x": toward}

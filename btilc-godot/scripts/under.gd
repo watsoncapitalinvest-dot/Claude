@@ -36,11 +36,13 @@ func _ready() -> void:
 	jack.sprite_frames = load("res://lantern/side.tres")
 	jack.offset = Vector2(0, 64 - 120)
 	jack.z_index = 5
+	jack.scale = Vector2(logic.scale, logic.scale)
 	add_child(jack)
 	swimmer = Sprite2D.new()
 	swimmer.texture = load("res://swim/Jack_Swim.png")
 	swimmer.region_enabled = true
 	swimmer.z_index = 5
+	swimmer.scale = Vector2(logic.scale, logic.scale)
 	add_child(swimmer)
 	for f in (load("res://swim/swim.json") as JSON).data["frames"]:
 		swim_ms.append(f["ms"])
@@ -94,6 +96,7 @@ func _new_strip() -> void:
 		var f := Sprite2D.new()
 		f.region_enabled = true
 		f.z_index = 4
+		f.scale = Vector2(logic.scale, logic.scale)
 		add_child(f)
 		figures.append(f)
 
@@ -122,7 +125,7 @@ func _sync(delta: float) -> void:
 				break
 			t -= swim_ms[i]
 		swimmer.region_rect = Rect2(frame * 128, 0 if logic.facing > 0 else 128, 128, 128)  # row 1 is already mirrored
-		swimmer.position = at + Vector2(0, -40)  # the swim sheet is anchored at the waist
+		swimmer.position = at + Vector2(0, -40 * logic.scale)  # the swim sheet is anchored at the waist
 	else:
 		jack.position = at
 		jack.flip_h = logic.facing < 0

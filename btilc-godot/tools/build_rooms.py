@@ -129,5 +129,5 @@ for room in src['rooms']:
                 'floor_px': sum(seen)}
     print(rid, room['name'], 'entry', (ex, ey), 'floor', sum(seen), 'marks', [(m['label'], m['nearest_floor']) for m in marks])
 
-json.dump({'size': [W, H], 'foot_half': list(FOOT), 'speed': 120, 'sprite_scale': 0.5, 'rooms': out},
+json.dump({'size': [W, H], 'foot_half': list(FOOT), 'speed': 120, 'sprite_scale': 0.75, 'rooms': out},
           open(os.path.join(OUT, 'data/rooms.json'), 'w'), indent=1, ensure_ascii=False)

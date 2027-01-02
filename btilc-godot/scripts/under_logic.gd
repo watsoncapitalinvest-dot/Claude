@@ -6,11 +6,11 @@ extends RefCounted
 ## the bottom of each strip, jumps onto the pack's ledges, swims the flooded rooms, and fights
 ## whoever holds a room. Coordinates are strip pixels; Jack's position is his feet.
 
-const SPEED := 210.0
+const SPEED := 250.0
 const GRAVITY := 1800.0
 const JUMP := 740.0            # reaches about 150 px: the pack's lowest ledges are up to 140 above the lane
 const SWIM_SPEED := 130.0
-const HALF_W := 14.0
+## Reach is in the sheet's own pixels and grows with how big the figures are drawn.
 const PUNCH := {"time": 0.4, "from": 0.1, "to": 0.3, "reach": 54.0, "damage": 1}
 const KICK := {"time": 0.55, "from": 0.15, "to": 0.4, "reach": 68.0, "damage": 2}
 const WIND_UP := 0.5           # every enemy attack shows this long before it lands
@@ -28,6 +28,7 @@ var strip_i := 0
 var strip: Dictionary
 var code := ""
 var floor_y := 470.0
+var scale := 1.0              # how big the figures are drawn, against their sheets
 var defeated := {}            # boss room keys beaten on this visit underground
 
 var pos := Vector2.ZERO
@@ -58,6 +59,7 @@ func setup(all: Dictionary, route_name: String, difficulty: String) -> void:
 	route = all["routes"][route_name]
 	level = difficulty if LEVELS.has(difficulty) else "med"
 	floor_y = all["floor_y"]
+	scale = all["figure_scale"]
 	max_hp = LEVELS[level][2]
 	hp = max_hp
 	_enter_strip(0, false)
@@ -90,7 +92,7 @@ func _enter_strip(i: int, from_far_end: bool) -> void:
 	for b in data["bosses"]:
 		if b["strip_code"] == code and not defeated.has(b["room"]):
 			var r := _room_by_key(b["room"])
-			bosses.append({"def": b, "room": r, "pos": Vector2(r["x"] + 384.0 + 170.0 * _dir(), floor_y), "facing": -_dir(),
+			bosses.append({"def": b, "room": r, "pos": Vector2(r["x"] + 384.0 + 200.0 * _dir(), floor_y), "facing": -_dir(),
 				"hp": int(ceil(b["hp"] * LEVELS[level][0])), "max_hp": int(ceil(b["hp"] * LEVELS[level][0])),
 				"state": "wait", "t": 0.0, "attack": 0, "hit_done": false, "flash": 0.0})
 	_find_room()
@@ -159,7 +161,7 @@ func step(delta: float, inp: Dictionary) -> String:
 
 	# Shut in with whoever holds this room until they are beaten.
 	if not boss.is_empty():
-		pos.x = clampf(pos.x, boss["room"]["x"] + 24.0, boss["room"]["x"] + 744.0)
+		pos.x = clampf(pos.x, boss["room"]["x"] + 30.0, boss["room"]["x"] + 738.0)
 		if boss["state"] == "gone":
 			defeated[boss["def"]["room"]] = true
 			boss = {}
@@ -249,7 +251,7 @@ func _swim(delta: float, x: float, y: float) -> void:
 	vel = Vector2.ZERO
 	pos += v * delta
 	# pos is his feet on land; in the water the sheet hangs from his waist, 40 above that
-	pos.y = clampf(pos.y, float(room["swim_top"]) + 40.0, floor_y)
+	pos.y = clampf(pos.y, float(room["swim_top"]) + 40.0 * scale, floor_y)
 
 
 func _go(s: String) -> void:
@@ -268,7 +270,7 @@ func _strike_bosses() -> void:
 		if b["state"] in ["wait", "dying", "gone"]:
 			continue
 		var dx: float = (b["pos"].x - pos.x) * facing
-		if dx > -10.0 and dx <= a["reach"] and absf(b["pos"].y - pos.y) < 60.0:
+		if dx > -10.0 and dx <= a["reach"] * scale and absf(b["pos"].y - pos.y) < 60.0 * scale:
 			hit_done = true
 			b["hp"] -= a["damage"]
 			b["flash"] = 0.15
@@ -296,8 +298,8 @@ func _step_boss(b: Dictionary, delta: float) -> void:
 			b["facing"] = 1 if dx >= 0.0 else -1
 			if state == "down":
 				pass
-			elif absf(dx) > atk["reach"] - 14.0:
-				b["pos"].x = clampf(b["pos"].x + b["facing"] * d["speed"] * delta, r["x"] + 40.0, r["x"] + 728.0)
+			elif absf(dx) > atk["reach"] - 20.0:
+				b["pos"].x = clampf(b["pos"].x + b["facing"] * d["speed"] * delta, r["x"] + 60.0, r["x"] + 708.0)
 			else:
 				b["state"] = "windup"
 				b["t"] = 0.0
@@ -309,7 +311,7 @@ func _step_boss(b: Dictionary, delta: float) -> void:
 		"strike":
 			var reach: float = (pos.x - b["pos"].x) * b["facing"]
 			var dodged: bool = atk.get("high", false) and ducking()
-			if not b["hit_done"] and reach > -8.0 and reach <= atk["reach"] and pos.y > floor_y - 70.0 and not dodged \
+			if not b["hit_done"] and reach > -8.0 and reach <= atk["reach"] and pos.y > floor_y - 70.0 * scale and not dodged \
 					and safe_t <= 0.0 and state != "down" and not swimming:
 				b["hit_done"] = true
 				_hurt(int(ceil(atk["damage"] * LEVELS[level][1])), b["facing"])

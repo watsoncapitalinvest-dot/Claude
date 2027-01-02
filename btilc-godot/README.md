@@ -4,7 +4,7 @@ The overhead map, playable: walk Jack round Chinatown, get in the truck, drive i
 
 ## Play it
 
-No Godot needed: download `dist/BigTrouble-windows.zip` (Windows) or `dist/BigTrouble-mac.zip` (Mac), unzip, double-click. Windows may say "unknown publisher" — More info → Run anyway. On a Mac, right-click the app → Open the first time.
+No Godot needed: download `dist/BigTrouble-windows.zip`, unzip, double-click `BigTrouble.exe`. Windows may say "unknown publisher" — More info → Run anyway. (A Mac build exports the same way with the macOS preset; it is too big to keep in this repository.)
 
 Rebuild them with `godot --headless --path . --export-release Windows out.exe` (needs Godot's export templates).
 
@@ -16,6 +16,10 @@ Open this folder in Godot 4.4 or later (Import → pick `project.godot`) and pre
 |---|---|---|
 | move | arrows or WASD | d-pad / stick |
 | get out of the truck | Z, J or Enter | X |
+| go down (at the lift or the stairs) · punch | Z, J or Enter | X |
+| kick | X or L | B |
+| jump | Space or K | A |
+| duck | down | down |
 | back to the menu | Esc | Start |
 
 Walk into the truck to get in. Stand at a door and push toward it to go in; walk back out through the doorway at the bottom of the room. On a touchscreen a pad and buttons appear.
@@ -33,6 +37,8 @@ Walk into the truck to get in. Stand at a door and push toward it to go in; walk
 - `scripts/world_logic.gd` — every rule of the map, no nodes in it. `scripts/upper_world.gd` draws it.
 - `rooms/`, `masks/rooms/`, `data/rooms.json` — the twelve top-down rooms; masks and data are **generated** by `python3 tools/build_rooms.py <path to Interiors>`, which holds each room's floor plan.
 - `cast/` — the Lo Pan and Three Storms pack, unaltered. `data/cast.json` says who stands in which room.
+- `under/`, `swim/`, `data/underworld.json` — the underground strips, Jack's swim sheet, and the routes, ledges and fights; the JSON is **generated** by `python3 tools/build_underworld.py <Underworld> <Swim>`.
+- `scripts/under_logic.gd`, `under.gd` — the rules and the screen underground.
 - `scripts/room_logic.gd`, `room.gd` — the rules and the screen for a room.
-- `scripts/interior_logic.gd`, `interior.gd` — side-view code, unused until the underworld.
+- `scripts/interior_logic.gd`, `interior.gd` — the old stand-in room, unused.
 - `DECISIONS.md` — every call made without being told, so each can be overruled.
