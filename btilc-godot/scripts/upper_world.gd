@@ -108,7 +108,7 @@ func _sync() -> void:
 	elif not logic.near.is_empty():
 		var e := logic.near
 		place.text = "%s  %s" % [e["id"], e["name"]]
-		hint.text = "push toward the door to go in"
+		hint.text = "push toward the door to go in" if logic.rooms.has(e["id"]) else "locked"
 	else:
 		place.text = ""
 		hint.text = "walk into the truck to drive" if logic.truck_has(logic.jack, 30.0) else ""

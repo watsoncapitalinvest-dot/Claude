@@ -16,7 +16,7 @@ var grid := PackedByteArray()       # where Jack's feet fit, on the coarse grid
 func _initialize() -> void:
 	wl = WorldLogic.load_default()
 	_build_grid()
-	for t in ["test_data", "test_walk_rules", "test_every_door", "test_truck", "test_drive_to_chinatown", "test_fifty_random_runs", "test_real_scenes"]:
+	for t in ["test_data", "test_walk_rules", "test_every_door", "test_rooms", "test_truck", "test_drive_to_chinatown", "test_fifty_random_runs", "test_real_scenes"]:
 		var before := failures.size()
 		var t0 := Time.get_ticks_msec()
 		var note = await call(t)
@@ -149,6 +149,7 @@ func test_data():
 	check(c["foot_mask_on_painted_paving"] > 0.85, "foot mask does not sit on the painted paving: %s" % c["foot_mask_on_painted_paving"])
 	check(wl.w == 2200 and wl.h == 2000, "mask is %d x %d, the handoff's world is 2200 x 2000" % [wl.w, wl.h])
 	check(wl.entrances.size() == 13, "expected 13 entrances, found %d" % wl.entrances.size())
+	check(wl.rooms.size() == 12, "expected 12 rooms, found %d" % wl.rooms.size())
 	# The handoff's worked example: U07 is marked at world (1100, 591), on the pavement below its door.
 	var u07 := wl.entrance("U07")
 	check(absf(u07["access"][0] - 1100) <= 12 and absf(u07["access"][1] - 591) <= 24, "U07's entrance is not at the Black Pool's door: %s" % [u07["access"]])
@@ -194,21 +195,135 @@ func test_every_door():
 			wl.truck = Vector2(1096, 620)
 			wl.truck_dir = 2
 			got = walk_to(e["id"])
+		if not wl.rooms.has(e["id"]):
+			check(got == "" and wl.near.get("id", "") == e["id"], "%s has no room behind it but its door opened" % e["id"])
+			continue
 		if not check(got == e["id"], "could not walk from %s into %s (%s): ended at %s having entered '%s'" % [from, e["id"], e["name"], wl.jack, got]):
 			wl.place_at_entrance(e["id"])
 			continue
 		total += from.distance_to(wl.jack)
 		# Inside, then straight back out: he is on the pavement at that door.
-		var room := InteriorLogic.new()
+		var room := RoomLogic.open(e["id"])
+		check(room.foot_ok(room.pos), "%s: Jack arrives standing in something" % e["id"])
 		var out := false
-		for i in 600:
-			if room.step(DT, {"x": -1.0}):
+		for i in 240:
+			if room.step(DT, {"x": 0.0, "y": 1.0}):
 				out = true
 				break
-		check(out, "could not walk out of the room behind %s" % e["id"])
+		check(out, "could not walk straight back out of %s" % e["id"])
 		wl.place_at_entrance(e["id"])
 		check(wl.mode == "foot" and wl.jack == e["access_v"] and wl.foot_ok(wl.jack), "did not come back out at %s's door" % e["id"])
-	return "all %d doors walked to, entered and left, one after another" % wl.entrances.size()
+	return "12 doors walked to, entered and left, one after another; U04 has no room and stays shut"
+
+
+# ---------- rooms ----------
+
+## Walk Jack to a spot in a room with real input, by a route over its floor. True if he got there.
+func room_walk(room: RoomLogic, goal: Vector2) -> bool:
+	var c := 4
+	var rw := room.w / c
+	var rh := room.h / c
+	var dist := PackedInt32Array()
+	dist.resize(rw * rh)
+	dist.fill(-1)
+	var ok := func(i: int) -> bool:
+		var p := Vector2((i % rw) * c, (i / rw) * c)
+		return room.foot_ok(p) and room.foot_ok(p + Vector2(2, 0)) and room.foot_ok(p - Vector2(2, 0)) and room.foot_ok(p + Vector2(0, 2)) and room.foot_ok(p - Vector2(0, 2))
+	var near := func(p: Vector2, must_have_dist: bool) -> int:
+		var best := -1
+		var bd := 1e9
+		for dy in range(-6, 7):
+			for dx in range(-6, 7):
+				var x := roundi(p.x / c) + dx
+				var y := roundi(p.y / c) + dy
+				if x < 0 or y < 0 or x >= rw or y >= rh:
+					continue
+				var i := y * rw + x
+				if (dist[i] >= 0 if must_have_dist else ok.call(i)):
+					var d := Vector2(x * c, y * c).distance_to(p)
+					if d < bd:
+						bd = d
+						best = i
+		return best
+	var g: int = near.call(goal, false)
+	if g < 0:
+		return false
+	var queue := PackedInt32Array([g])
+	dist[g] = 0
+	var head := 0
+	while head < queue.size():
+		var i := queue[head]
+		head += 1
+		var x := i % rw
+		for n in [i + 1 if x < rw - 1 else -1, i - 1 if x > 0 else -1, i + rw, i - rw]:
+			if n >= 0 and n < rw * rh and dist[n] < 0 and ok.call(n):
+				dist[n] = dist[i] + 1
+				queue.append(n)
+	var cur: int = near.call(room.pos, true)
+	if cur < 0:
+		return false
+	var route: Array[Vector2] = [Vector2((cur % rw) * c, (cur / rw) * c)]
+	while dist[cur] > 0:
+		var x := cur % rw
+		for n in [cur + 1 if x < rw - 1 else -1, cur - 1 if x > 0 else -1, cur + rw, cur - rw]:
+			if n >= 0 and n < rw * rh and dist[n] == dist[cur] - 1:
+				cur = n
+				break
+		route.append(Vector2((cur % rw) * c, (cur / rw) * c))
+	var k := 0
+	var idle := 0
+	while k < route.size():
+		var dv: Vector2 = route[k] - room.pos
+		if absf(dv.x) <= 1.5 and absf(dv.y) <= 1.5:
+			k += 1
+			continue
+		var before := room.pos
+		if room.step(DT, {"x": signf(dv.x) if absf(dv.x) > 1.5 else 0.0, "y": signf(dv.y) if absf(dv.y) > 1.5 else 0.0}):
+			return false  # walked out of the door on the way
+		idle = idle + 1 if room.pos.distance_to(before) < 0.01 else 0
+		if idle > 120:
+			return false
+	return true
+
+
+## Every room: walk from the door to each marked feature its floor reaches, then back out of the door.
+func test_rooms():
+	var visited := 0
+	var closed: Array[String] = []
+	for id in wl.rooms:
+		var room := RoomLogic.open(id)
+		var info: Dictionary = room.info
+		check(room.w == 768 and room.h == 512, "%s: mask is %d x %d" % [id, room.w, room.h])
+		check(info["floor_px"] > 40000, "%s: hardly any floor (%d)" % [id, info["floor_px"]])
+		check(not room.step(DT, {"x": 0.0, "y": 0.0}) and not room.step(DT, {"x": 0.0, "y": -1.0}), "%s: left the room without walking out" % id)
+		for mk in info["marks"]:
+			if mk["nearest_floor"] > 60:
+				closed.append("%s %s" % [id, mk["label"]])
+				continue
+			# the spot on the floor nearest the marker
+			var best := room.pos
+			var bd := 1e9
+			for y in range(0, room.h, 4):
+				for x in range(0, room.w, 4):
+					var p := Vector2(x, y)
+					var d := p.distance_to(Vector2(mk["x"], mk["y"]))
+					if d < bd and d <= mk["nearest_floor"] + 12.0 and room.foot_ok(p):
+						bd = d
+						best = p
+			if not check(bd < 1e9 and room_walk(room, best), "%s: could not walk to %s (%s), stopped at %s" % [id, mk["label"], best, room.pos]):
+				continue
+			check(room.near.get("number", 0) == mk["number"] or room.pos.distance_to(Vector2(mk["x"], mk["y"])) <= mk["nearest_floor"] + 34.0, "%s: standing at %s but not told so" % [id, mk["label"]])
+			visited += 1
+		# and home
+		var door := Vector2(info["threshold"]["x"], info["threshold"]["y"] - 20.0)
+		check(room_walk(room, door), "%s: could not walk back to the door from %s" % [id, room.pos])
+		var out := false
+		for i in 120:
+			if room.step(DT, {"x": 0.0, "y": 1.0}):
+				out = true
+				break
+		check(out, "%s: could not leave by the door, stuck at %s" % [id, room.pos])
+	return "12 rooms, %d features walked to and back. Solid or walled off, so only walked up to: %s" % [visited, ", ".join(closed)]
 
 
 func test_truck():
@@ -368,28 +483,33 @@ func test_fifty_random_runs():
 					wl.step(DT, _random_input(rng).merged({"action": false}, true))
 		if not check(wl.mode == "foot", "%s: could never get out of the truck at %s" % [tag, wl.truck]):
 			return null
-		var e: Dictionary = wl.entrances[rng.randi_range(0, wl.entrances.size() - 1)]
+		var open_doors: Array = wl.entrances.filter(func(x): return wl.rooms.has(x["id"]))
+		var e: Dictionary = open_doors[rng.randi_range(0, open_doors.size() - 1)]
 		var from := wl.jack
 		var got2 := walk_to(e["id"])
 		while got2 == "parked":
-			e = wl.entrances[rng.randi_range(0, wl.entrances.size() - 1)]
+			e = open_doors[rng.randi_range(0, open_doors.size() - 1)]
 			got2 = walk_to(e["id"])
 		if not check(got2 == e["id"], "%s: from %s never got into %s, ended at %s in mode %s" % [tag, from, e["id"], wl.jack, wl.mode]):
 			return null
 		walked += from.distance_to(wl.jack)
-		# Random input inside, with a time limit, then out of the door.
-		var room := InteriorLogic.new()
+		# Random input inside, then out of the door.
+		var room := RoomLogic.open(e["id"])
 		var out := false
-		for t in 60 * 60:
+		for t in rng.randi_range(120, 900):
 			if t % 10 == 0:
 				held = _random_input(rng)
-				if t > 60 * 20:
-					held["x"] = -1.0
-			if not check(is_finite(room.pos.x) and is_finite(room.pos.y) and room.pos.y <= InteriorLogic.FLOOR_Y and room.pos.x >= InteriorLogic.LEFT and room.pos.x <= InteriorLogic.RIGHT, "%s: Jack left the room at %s" % [tag, room.pos]):
-				return null
 			if room.step(DT, held):
 				out = true
 				break
+			if not check(is_finite(room.pos.x) and is_finite(room.pos.y) and room.foot_ok(room.pos), "%s: in %s Jack is standing in something at %s" % [tag, e["id"], room.pos]):
+				return null
+		if not out:
+			check(room_walk(room, Vector2(room.info["threshold"]["x"], room.info["threshold"]["y"] - 20.0)), "%s: could not get back to the door of %s from %s" % [tag, e["id"], room.pos])
+			for t in 120:
+				if room.step(DT, {"x": 0.0, "y": 1.0}):
+					out = true
+					break
 		if not check(out, "%s: never came back out of %s" % [tag, e["id"]]):
 			return null
 		wl.place_at_entrance(e["id"])
@@ -435,9 +555,9 @@ func test_real_scenes():
 	game.fake_input = {"x": 0.0, "y": -1.0}
 	for i in 6:
 		await physics_frame
-	check(game.screen.get_script().resource_path.ends_with("interior.gd"), "pushing into the White Tiger's door did not open its room")
+	check(game.screen.get_script().resource_path.ends_with("room.gd"), "pushing into the White Tiger's door did not open its room")
 	check(game.screen.entrance.get("id", "") == "U08", "the room does not know which door it is behind")
-	game.fake_input = {"x": -1.0, "y": 0.0}
+	game.fake_input = {"x": 0.0, "y": 1.0}
 	for i in 120:
 		await physics_frame
 		if game.screen.get_script().resource_path.ends_with("upper_world.gd"):

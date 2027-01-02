@@ -90,7 +90,7 @@ func show_world() -> void:
 
 
 func show_interior(entrance: Dictionary) -> void:
-	var s := _swap("res://scripts/interior.gd")
+	var s := _swap("res://scripts/room.gd")
 	s.entrance = entrance
 	main.add_child(s)
 

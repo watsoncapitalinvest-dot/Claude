@@ -16,7 +16,7 @@ Each of these is mine, not the handoff's. Say the word and any of them changes.
 - The piers and runways are walkable only where the SVG has a paved path.
 
 ## Doors
-- One door per building front, 13 in all. **Where each door sits across its front is my reading of the facade art by eye** (`DOORS` in `tools/build_upperworld.py`). U07 lands within a few units of the handoff's worked example.
+- One door per building front, 13 in all; 12 have a room behind them. **Where each door sits across its front is my reading of the facade art by eye** (`DOORS` in `tools/build_upperworld.py`). U07 lands within a few units of the handoff's worked example.
 - To go in: stand on the pavement at the door and push toward it. No button.
 - The airport (X03) is entered from the paved path on its east side, because that is the only paving that reaches it.
 - Coming out puts Jack back on that doorstep; he has to step off before the door works again.
@@ -39,9 +39,21 @@ Each of these is mine, not the handoff's. Say the word and any of them changes.
 - Load Game and Options are there and say "No saved game yet" / "Nothing to set yet". There is nothing behind either.
 - Escape in the game goes back to the menu; New Game starts over from the market.
 
+## The rooms
+- The twelve rooms from the interiors pack are top-down and walked with the overhead Jack, as you said. Side-scrolling is kept for the underworld.
+- Each is shown one painted pixel to one screen pixel, centred, with Jack at half his sheet's size and walking at 120 pixels a second.
+- **Where Jack can walk in each room is my reading of the painting by eye** — the pack supplies no collision and says its markers are not collision. Every floor plan is written out in `tools/build_rooms.py` (`W` floor, `B` furniture) and is the first thing to correct if a room feels wrong.
+- Jack arrives just inside marker 1 and leaves by walking back out through it, onto the pavement at the same door.
+- Standing by a marked feature names it on screen. Nothing in a room does anything yet.
+- The employee lift (U11), the underground stairs (U15) and the concealed passage (U08) say "the way down — not built yet".
+- **Guesses worth checking:** in the White Tiger I let Jack through the side walls between the gold-capped posts, into the dressing room and the bedroom. In the Black Pool I could find no painted doorway from the dining room into the kitchen or behind the bar, so neither can be walked into.
+- Walled off or solid, so Jack can only walk up to them: the market's wager room, the airport garage's parking office, the basement crawl space, Wing Kong's front-desk booth, the pier office.
+- **U04 has a door on the map and no room in the pack.** It says "locked".
+- Jack is drawn over everything; he never walks behind furniture.
+
 ## Not built, and why
-- **No enemies, roadblocks or pickups on the map.** No art or design for them was supplied.
-- **Behind every door is the same stand-in room**: flat floor, Jack's side sheet (idle, run, jump, duck, punch, kick), walk left to leave. It shows the door's id, event and scene numbers from `locations.json`. The real interiors are the next piece of work.
+- **No enemies, roadblocks or pickups** on the map or in the rooms. No art or design for them was supplied.
+- **Nothing underground.** The side-view code and Jack's side sheet (`scripts/interior.gd`, `interior_logic.gd`, `lantern/side.*`) are still in the project, unused, for when it is.
 - No sound, no saving.
 
 ## Technical

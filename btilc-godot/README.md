@@ -15,12 +15,10 @@ Open this folder in Godot 4.4 or later (Import → pick `project.godot`) and pre
 | | keyboard | pad |
 |---|---|---|
 | move | arrows or WASD | d-pad / stick |
-| get out of the truck · punch | Z, J or Enter | X |
+| get out of the truck | Z, J or Enter | X |
 | back to the menu | Esc | Start |
-| jump (indoors) | Space or K | A |
-| kick (indoors) | X or L | B |
 
-Walk into the truck to get in. Stand at a door and push toward it to go in. On a touchscreen a pad and buttons appear.
+Walk into the truck to get in. Stand at a door and push toward it to go in; walk back out through the doorway at the bottom of the room. On a touchscreen a pad and buttons appear.
 
 ## Test it
 
@@ -33,5 +31,7 @@ Walk into the truck to get in. Stand at a door and push toward it to go in. On a
 - `masks/upper.png`, `data/upperworld.json` — **generated**. Where Jack can walk (red channel), where the truck can drive (green), and the doors. Rebuild after any map change:
   `python3 tools/build_upperworld.py <path to BTILC_Current>`
 - `scripts/world_logic.gd` — every rule of the map, no nodes in it. `scripts/upper_world.gd` draws it.
-- `scripts/interior_logic.gd`, `interior.gd` — the stand-in room behind each door.
+- `rooms/`, `masks/rooms/`, `data/rooms.json` — the twelve top-down rooms; masks and data are **generated** by `python3 tools/build_rooms.py <path to Interiors>`, which holds each room's floor plan.
+- `scripts/room_logic.gd`, `room.gd` — the rules and the screen for a room.
+- `scripts/interior_logic.gd`, `interior.gd` — side-view code, unused until the underworld.
 - `DECISIONS.md` — every call made without being told, so each can be overruled.

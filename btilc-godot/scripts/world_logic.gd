@@ -17,6 +17,7 @@ var walk := PackedByteArray()
 var drive := PackedByteArray()
 var cfg := {}
 var entrances: Array = []
+var rooms: Dictionary = {}    # ids of the doors that have a room behind them
 
 var mode := "foot"            # "foot" or "truck"
 var jack := Vector2.ZERO
@@ -39,6 +40,7 @@ static func load_default() -> WorldLogic:
 	var tex: Texture2D = load("res://masks/upper.png")
 	var data: Dictionary = (load("res://data/upperworld.json") as JSON).data
 	wl.setup(tex.get_image(), data)
+	wl.rooms = (load("res://data/rooms.json") as JSON).data["rooms"]
 	return wl
 
 
@@ -179,7 +181,7 @@ func _step_foot(delta: float, v: Vector2) -> String:
 			break
 	if near.is_empty():
 		hold_entrance = ""
-	elif hold_entrance != near["id"] and v.dot(near["push_v"]) > 0.5:
+	elif hold_entrance != near["id"] and rooms.has(near["id"]) and v.dot(near["push_v"]) > 0.5:
 		return near["id"]
 	return ""
 
