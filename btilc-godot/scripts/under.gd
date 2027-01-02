@@ -481,7 +481,8 @@ func _sync(delta: float) -> void:
 	var luck := ""
 	if logic.hero.kind == "jack" and logic.whiffs > 0:
 		luck = "     missed %d, %d by accident" % [logic.whiffs, logic.accidental]
-	luck += "     C: play %s" % String(logic.partner.def["name"]).split(" ")[0]
+	if Game.can_swap():
+		luck += "     C: play %s" % String(logic.partner.def["name"]).split(" ")[0]
 	hearts.text = "%s  %s%s%s" % [String(logic.hero.def["name"]).to_upper().split(" ")[0], "■".repeat(logic.hp), "□".repeat(logic.max_hp - logic.hp), luck]
 	var fight: bool = not b.is_empty() and b["state"] != "wait" and b["state"] != "gone"
 	boss_name.visible = fight

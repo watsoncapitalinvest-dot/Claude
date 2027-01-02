@@ -162,8 +162,5 @@ func activate() -> void:
 		"quit":
 			get_tree().quit()
 		_:
-			if page == "hero":
-				Game.new_game(level, id)
-			else:
-				level = id
-				_show_page("hero")
+			# John: "no choosing Wang or Jack in the beginning. Just start as Jack."
+			Game.new_game(id, "jack")

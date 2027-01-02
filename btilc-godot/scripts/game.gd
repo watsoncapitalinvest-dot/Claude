@@ -17,6 +17,13 @@ var done := {}
 ## The doors gone through in this game, by id.
 var visited := {}
 
+## Talk waiting to be read, a line at a time. While there is any, nothing else gets the buttons.
+var talk: Array = []
+var _talk_prev := false
+var _talk_layer: CanvasLayer
+var _talk_label: Label
+var _lines := {}
+
 var _prev_action := false
 var _prev_jump := false
 var _prev_alt := false
@@ -26,6 +33,54 @@ var _prev_swap := false
 func _ready() -> void:
 	_setup_input()
 	world = WorldLogic.load_default()
+	_load_lines()
+	_talk_layer = CanvasLayer.new()
+	_talk_layer.layer = 50
+	add_child(_talk_layer)
+	var box := ColorRect.new()
+	box.color = Color(0.05, 0.05, 0.07, 0.92)
+	box.position = Vector2(80, 408)
+	box.size = Vector2(800, 92)
+	_talk_layer.add_child(box)
+	_talk_label = Label.new()
+	_talk_label.position = Vector2(24, 14)
+	_talk_label.size = Vector2(752, 64)
+	_talk_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_talk_label.add_theme_font_size_override("font_size", 20)
+	box.add_child(_talk_label)
+	_talk_layer.visible = false
+
+
+## story/lines.txt: "[name]" starts a block, each line after it is one box of talk.
+func _load_lines() -> void:
+	var f := FileAccess.open("res://story/lines.txt", FileAccess.READ)
+	var key := ""
+	while f != null and not f.eof_reached():
+		var line := f.get_line().strip_edges()
+		if line == "" or line.begins_with("#"):
+			continue
+		if line.begins_with("[") and line.ends_with("]"):
+			key = line.substr(1, line.length() - 2)
+			_lines[key] = []
+		elif key != "":
+			_lines[key].append(line)
+
+
+func say(key: String) -> void:
+	talk = _lines.get(key, []).duplicate()
+	_talk_prev = true     # the press that caused this does not also dismiss it
+	_show_talk()
+
+
+func _show_talk() -> void:
+	_talk_layer.visible = not talk.is_empty()
+	if not talk.is_empty():
+		_talk_label.text = talk[0] + "\n                                                                                     Z ▸"
+
+
+## The swap comes with the story: John: "just start as Jack and can change after".
+func can_swap() -> bool:
+	return done.has("alley")
 
 
 ## Arrows, d-pad and left stick already move (Godot's ui_* actions). This adds WASD and the buttons.
@@ -51,8 +106,22 @@ func _setup_input() -> void:
 
 ## One frame of input: x and y in -1..1, and which buttons went down this frame.
 func read_input() -> Dictionary:
+	var inp := _read()
+	if not talk.is_empty():
+		var held: bool = inp.get("action", false) or Input.is_action_pressed("action")
+		if held and not _talk_prev:
+			talk.pop_front()
+			_show_talk()
+		_talk_prev = held
+		return {}
+	if not can_swap():
+		inp["swap"] = false
+	return inp
+
+
+func _read() -> Dictionary:
 	if fake_input != null:
-		return fake_input
+		return fake_input.duplicate()
 	var a := Input.is_action_pressed("action")
 	var j := Input.is_action_pressed("jump")
 	var k := Input.is_action_pressed("alt")
@@ -89,8 +158,10 @@ func new_game(level: String, who := "jack") -> void:
 	done = {}
 	visited = {}
 	world.reset()
+	talk = []
 	# The first scene: at the market with the truck, and the two of them drive out to the airport together.
 	show_world()
+	say("market")
 
 
 func _unhandled_input(ev: InputEvent) -> void:
@@ -159,11 +230,30 @@ func leave_under(how: String) -> void:
 
 ## What the story is waiting for, shown on the map. Script order: the airport, then under the Wing Kong, then Egg's.
 func objective() -> String:
+	var s := next_step()
+	return "" if s.is_empty() else String(s["goal"])
+
+
+## What the story is waiting for: {id, goal, room, name}. The surface scenes are here; the rest are chapters.
+const SURFACE := [{"id": "airport", "goal": "Drive Wang to the airport", "room": "X03", "name": "The airport"}]
+
+
+func next_step() -> Dictionary:
+	for s in SURFACE:
+		if not done.has(s["id"]):
+			return s
 	var all := _chapters()
 	for id in all:
 		if not done.has(id):
-			return all[id]["goal"]
-	return ""
+			return {"id": id, "goal": all[id]["goal"], "room": all[id]["from_room"], "name": all[id]["name"]}
+	return {}
+
+
+func step_name(id: String) -> String:
+	for s in SURFACE:
+		if s["id"] == id:
+			return s["name"]
+	return _chapters()[id]["name"]
 
 
 ## Why the way down at this marker is shut, or "".
@@ -171,4 +261,4 @@ func locked_by(room_id: String, mark: int) -> String:
 	var id := chapter_at(room_id, mark)
 	if id == "" or route_from(room_id, mark) != "":
 		return ""
-	return _chapters()[_chapters()[id]["needs"]]["name"]
+	return step_name(_chapters()[id]["needs"])

@@ -16,7 +16,7 @@ var grid := PackedByteArray()       # where Jack's feet fit, on the coarse grid
 func _initialize() -> void:
 	wl = WorldLogic.load_default()
 	_build_grid()
-	for t in ["test_data", "test_walk_rules", "test_every_door", "test_rooms", "test_cast", "test_under_data", "test_under_moves", "test_under_routes", "test_under_random", "test_truck", "test_drive_to_chinatown", "test_fifty_random_runs", "test_real_scenes"]:
+	for t in ["test_data", "test_walk_rules", "test_every_door", "test_rooms", "test_cast", "test_airport", "test_under_data", "test_under_moves", "test_under_routes", "test_under_random", "test_truck", "test_drive_to_chinatown", "test_fifty_random_runs", "test_real_scenes"]:
 		var before := failures.size()
 		var t0 := Time.get_ticks_msec()
 		var note = await call(t)
@@ -203,7 +203,7 @@ func test_every_door():
 			continue
 		total += from.distance_to(wl.jack)
 		# Inside, then straight back out: he is on the pavement at that door.
-		var room := RoomLogic.open(e["id"])
+		var room := RoomLogic.open(e["id"], {"airport": true})
 		check(room.foot_ok(room.pos), "%s: Jack arrives standing in something" % e["id"])
 		var out := false
 		for i in 240:
@@ -298,7 +298,7 @@ func test_cast():
 		bare.setup(c["room"], (load("res://data/rooms.json") as JSON).data, (load("res://" + wl.rooms[c["room"]]["mask"]) as Texture2D).get_image())
 		var at := Vector2(c["x"], c["y"])
 		check(bare.foot_ok(at), "%s: placed inside furniture or a wall at %s" % [tag, at])
-		var room := RoomLogic.open(c["room"])
+		var room := RoomLogic.open(c["room"], {"airport": true})
 		check(room.foot_ok(room.pos), "%s: stands where Jack comes in" % tag)
 		check(not room.foot_ok(at), "%s: Jack can stand inside them" % tag)
 		# walk up from each side: named, faced, and never overlapped
@@ -325,7 +325,7 @@ func test_rooms():
 	var visited := 0
 	var closed: Array[String] = []
 	for id in wl.rooms:
-		var room := RoomLogic.open(id)
+		var room := RoomLogic.open(id, {"airport": true})
 		var info: Dictionary = room.info
 		check(room.w == 768 and room.h == 512, "%s: mask is %d x %d" % [id, room.w, room.h])
 		check(info["floor_px"] > 40000, "%s: hardly any floor (%d)" % [id, info["floor_px"]])
@@ -478,6 +478,91 @@ func test_drive_to_chinatown():
 
 # ---------- underground ----------
 
+## The airport: walk toward the two women, six come in from every side, two carry one off, the other is
+## shoved down, and the four who stay have to be beaten.
+func test_airport():
+	var game: Node = root.get_node("Game")
+	var notes: Array[String] = []
+	for lvl in ["easy", "med", "hard", "call_the_president"]:
+		var r := RoomLogic.open("X03", {}, lvl)
+		var b := r.brawl
+		if not check(b != null and b.phase == "idle" and b.stand.size() == 2, "the arrivals room has no ambush waiting"):
+			return
+		check(r.pos.y > 400.0 and b.stand[0]["pos"].y < 200.0, "he does not come in at the near end with the women at the far end")
+		# Nothing happens until he walks up the room.
+		for i in 30:
+			r.step(DT, {})
+		check(b.phase == "idle" and b.foes.is_empty(), "the ambush started before he moved")
+		var ticks := _walk_up(r)
+		check(b.phase == "fight" and b.foes.size() == 6, "walking toward them did not bring six men: %s, %d" % [b.phase, b.foes.size()])
+		var sides := {}
+		for f in b.foes:
+			sides["%d%d" % [int(f["pos"].x > 384.0), int(f["pos"].y > r.pos.y)]] = true
+			check(r._floor_at(f["pos"]), "a man came in standing in the furniture at %s" % f["pos"])
+		check(sides.size() >= 3, "they do not come from all sides: %s" % [sides.keys()])
+		# He cannot walk out of it, and the two who take her cannot be stopped.
+		var grab: Dictionary = b.foes[0]
+		b.hit(grab, 99, Vector2.UP)
+		check(grab["grab"] and b.alive(grab), "one of the two who take her was knocked down")
+		var shoved := false
+		var left_room := false
+		var swung := false
+		ticks = 0
+		while b.phase == "fight" and ticks < 60 * 120:
+			var inp := _brawl_bot(r)
+			left_room = left_room or r.step(DT, inp)
+			shoved = shoved or b._who("gracie")["state"] == "down"
+			swung = swung or b.partner_swing > 0.0
+			for f in b.foes:
+				if not check(r._floor_at(f["pos"]) or f["state"] == "gone", "%s: a man walked into the furniture at %s" % [lvl, f["pos"]]):
+					return
+			ticks += 1
+		check(b.phase == "won", "%s: the ambush was never won (%d restarts)" % [lvl, b.restarts])
+		check(b._who("miao")["state"] == "gone" and shoved and not left_room, "she was not carried off, or the other was not shoved, or he walked out mid-fight")
+		check(swung, "Wang did not fight")
+		notes.append("%s %ds" % [lvl, ticks / 60] + (" (%d restarts)" % b.restarts if b.restarts > 0 else ""))
+	# Knocked out, it starts again from the walk in.
+	var r2 := RoomLogic.open("X03")
+	_walk_up(r2)
+	r2.brawl._hurt(r2.brawl.hp)
+	check(r2.brawl.restarts == 1 and r2.brawl.phase == "idle" and r2.brawl.hp == r2.brawl.max_hp and r2.pos.y > 400.0, "being knocked out did not restart the ambush from the walk in")
+	# Once it is won the room is quiet.
+	check(RoomLogic.open("X03", {"airport": true}).brawl == null, "the ambush is still there after it was won")
+	return ", ".join(notes)
+
+
+## Up the room toward the two women, round the rows of seats in the middle.
+func _walk_up(r: RoomLogic) -> int:
+	var ticks := 0
+	for to in [Vector2(290, 455), Vector2(290, 200)]:
+		while r.brawl.phase == "idle" and r.pos.distance_to(to) > 6.0 and ticks < 900:
+			r.step(DT, _toward(r, to))
+			ticks += 1
+	return ticks
+
+
+func _toward(r: RoomLogic, to: Vector2) -> Dictionary:
+	var d := to - r.pos
+	return {"x": signf(d.x) if absf(d.x) > 4.0 else 0.0, "y": signf(d.y) if absf(d.y) > 4.0 else 0.0}
+
+
+## Goes for the nearest man who can be hurt, and jabs when he is in reach.
+func _brawl_bot(r: RoomLogic) -> Dictionary:
+	var b := r.brawl
+	var best := {}
+	for f in b.foes:
+		if b.alive(f) and not f["grab"] and (best.is_empty() or f["pos"].distance_to(r.pos) < best["pos"].distance_to(r.pos)):
+			best = f
+	if best.is_empty():
+		return {}
+	var d: Vector2 = best["pos"] - r.pos
+	if d.length() > 30.0:
+		d = r.toward(r.pos, best["pos"]) * 40.0      # round the furniture, as a player would
+	if d.length() > 30.0 or b.face.dot(d.normalized()) < 0.5:
+		return {"x": signf(d.x) if absf(d.x) > 6.0 else 0.0, "y": signf(d.y) if absf(d.y) > 6.0 else 0.0}
+	return {"action": true}
+
+
 func test_under_data():
 	var all: Dictionary = (load("res://data/underworld.json") as JSON).data
 	var game := root.get_node("Game")
@@ -523,7 +608,7 @@ func test_under_data():
 			var old: bool = String(seg["dir"]).begins_with("cast")
 			check(ResourceLoader.exists("res://%s/%s_%s.png" % [seg["dir"], seg["strip"], "right" if old else "R"]), "%s: no %s" % [b["id"], seg["strip"]])
 	check(game.route_from("U12", 2) == "" and game.locked_by("U12", 2) == "The White Tiger", "the Wing Kong is open before the White Tiger: '%s'" % game.locked_by("U12", 2))
-	check(game.objective() == "Drive Wang to the airport" and game.route_from("X03", 2) == "airport", "the story does not start at the airport")
+	check(game.objective() == "Drive Wang to the airport" and game.next_step()["room"] == "X03", "the story does not start at the airport")
 	check(game.route_from("U15", 4) == "", "the second descent is open before the first is done")
 	game.done = {"wing_kong": true}
 	check(game.route_from("U15", 4) == "rescue", "the second descent did not open after the first")
@@ -547,7 +632,7 @@ func test_under_data():
 			clips.append(a["clip"])
 		for c in clips:
 			check(ResourceLoader.exists(dir + c + "_R.png") and ResourceLoader.exists(dir + c + "_L.png"), "%s: no strip for %s" % [who, c])
-	check(rooms == 48, "expected 48 rooms in the five chapters, found %d" % rooms)
+	check(rooms == 47, "expected 47 rooms in the four chapters, found %d" % rooms)
 	return "%d rooms in five chapters, %d ledges, each with something to jump from" % [rooms, ledges]
 
 
@@ -865,7 +950,7 @@ func _under_bot(u: UnderLogic) -> Dictionary:
 ## Both chapters, start to finish, as Jack and as Wang, on every difficulty, with real input and nothing skipped.
 func test_under_routes():
 	var notes: Array[String] = []
-	var fought := {"airport": 1, "alley": 1, "white_tiger": 2, "wing_kong": 7, "rescue": 7}
+	var fought := {"alley": 1, "white_tiger": 2, "wing_kong": 7, "rescue": 7}
 	for cid in fought:
 		for who in ["jack", "wang"]:
 			var times: Array[String] = []
@@ -904,7 +989,7 @@ func test_under_random():
 	var moved := 0
 	for run in 40:
 		rng.seed = 500 + run
-		var cid: String = ["wing_kong", "rescue", "alley", "white_tiger", "airport"][run % 5]
+		var cid: String = ["wing_kong", "rescue", "alley", "white_tiger"][run % 4]
 		var u := UnderLogic.open(cid, ["easy", "med", "hard", "call_the_president"][run % 4], ["jack", "wang"][(run / 2) % 2])
 		_settle(u)
 		u._enter_room(rng.randi_range(0, u.keys.size() - 1))
@@ -990,7 +1075,7 @@ func test_fifty_random_runs():
 			return null
 		walked += from.distance_to(wl.jack)
 		# Random input inside, then out of the door.
-		var room := RoomLogic.open(e["id"])
+		var room := RoomLogic.open(e["id"], {"airport": true})
 		var out := false
 		for t in rng.randi_range(120, 900):
 			if t % 10 == 0:
@@ -1042,16 +1127,31 @@ func test_real_scenes():
 	menu.activate()
 	menu.move(2)
 	menu.activate()
-	check(menu.page == "hero" and menu.ids == ["jack", "wang"], "picking a difficulty did not ask who to play")
-	menu.back()
-	check(menu.page == "new_game", "Back from the hero page did not return to difficulty")
-	menu.move(2)
-	menu.activate()
-	menu.move(1)
-	menu.activate()
 	await physics_frame
 	await physics_frame
-	check(game.difficulty == "hard" and game.hero == "wang", "picked Hard and Wang, got %s and %s" % [game.difficulty, game.hero])
+	check(game.difficulty == "hard" and game.hero == "jack", "picked Hard; got %s, playing %s" % [game.difficulty, game.hero])
+	# Two lines of talk lead in, and nothing moves until they are read.
+	check(game.talk.size() == 2, "the market does not open with its two lines: %s" % [game.talk])
+	var start: Vector2 = game.world.jack
+	game.fake_input = {"x": 1.0, "y": 0.0}
+	for i in 10:
+		await physics_frame
+	check(game.world.jack == start, "he could walk while the lines were up")
+	for i in 2:
+		game.fake_input = {"action": true}
+		await physics_frame
+		game.fake_input = {}
+		await physics_frame
+	check(game.talk.is_empty(), "pressing Z twice did not clear the two lines")
+	check(not game.can_swap(), "the swap is open at the start")
+	check(game.screen.marker.visible and game.screen.marker.position.distance_to(game.world.entrance("X03")["access_v"]) < 40.0, "the marker is not at the airport door")
+	# Wang keeps up on foot, a few steps behind.
+	game.fake_input = {"x": 0.0, "y": 1.0}
+	for i in 40:
+		await physics_frame
+	game.fake_input = {}
+	var gap: float = game.screen.wang_pos.distance_to(game.world.jack)
+	check(game.screen.wang.visible and gap > 4.0 and gap < 40.0, "Wang is not following on the map: %.0f away" % gap)
 	# The first scene: at the market with the truck, told to drive to the airport.
 	check(game.screen.get_script().resource_path.ends_with("upper_world.gd"), "choosing who to play did not start the game on the map")
 	check(game.objective().contains("airport"), "the first thing asked is not the drive to the airport: '%s'" % game.objective())
@@ -1085,6 +1185,8 @@ func test_real_scenes():
 		await physics_frame
 	check(game.screen.way_down == "" and game.screen.hint.text.contains("not yet"), "Egg's stairs are open before the Wing Kong is done: '%s'" % game.screen.hint.text)
 	game.done = {"airport": true, "alley": true, "white_tiger": true}
+	game.talk = []
+	game.hero = "wang"
 	game.show_interior(game.world.entrance("U12"), 2)
 	for i in 4:
 		await physics_frame
@@ -1111,4 +1213,4 @@ func test_real_scenes():
 			break
 	check(game.screen.get_script().resource_path.ends_with("room.gd") and game.screen.entrance["id"] == "U12" and game.hero == "jack", "going back up did not return to receiving as Jack")
 	main.queue_free()
-	return "boot → menu → difficulty → hero → market, told to drive to the airport → White Tiger → map; receiving lift → underground → swap → back up"
+	return "boot → menu → difficulty → market lines → Wang follows, marker at the airport, told to drive to the airport → White Tiger → map; receiving lift → underground → swap → back up"

@@ -10,6 +10,13 @@ var truck: Sprite2D
 var cam: Camera2D
 var hint: Label
 var place: Label
+var wang: Sprite2D
+var wang_pos := Vector2.ZERO
+var wang_dir := 4
+var wang_walking := false
+var trail := Trail.new()
+var marker: Polygon2D
+var clock := 0.0
 
 
 func _ready() -> void:
@@ -36,6 +43,26 @@ func _ready() -> void:
 	var js: float = logic.cfg["jack"]["sprite_scale"]
 	jack.scale = Vector2(js, js)
 	add_child(jack)
+
+	# Wang goes where Jack goes. John: "Wang follows in the world ... getting in and out, yes."
+	wang = Sprite2D.new()
+	wang.texture = load("res://round2/Heroes/Wang_Fedora/overhead.png")
+	wang.region_enabled = true
+	wang.offset = Vector2(0, 64 - 120)
+	wang.scale = Vector2(js, js)
+	add_child(wang)
+	wang_pos = logic.jack + Vector2(14, 0)
+	trail.reset(wang_pos)
+	# The mission marker. John: "put a Pork Chop Express logo spinning in front of the target entrance."
+	# No logo has been supplied, so it is a plain gold disc until one is.
+	marker = Polygon2D.new()
+	var ring := PackedVector2Array()
+	for i in 20:
+		ring.append(Vector2.from_angle(TAU * i / 20.0) * 9.0)
+	marker.polygon = ring
+	marker.color = Color("d8b45a")
+	marker.z_index = 5
+	add_child(marker)
 
 	cam = Camera2D.new()
 	cam.zoom = Vector2(1.0 / ART_SCALE, 1.0 / ART_SCALE)  # one art pixel to one screen pixel at 960 x 540
@@ -76,14 +103,47 @@ func _focus() -> Vector2:
 
 
 func _physics_process(delta: float) -> void:
+	clock += delta
 	var went_in := logic.step(delta, Game.read_input())
+	_follow(delta)
 	if went_in != "":
 		Game.show_interior(logic.entrance(went_in))
 		return
 	_sync()
 
 
+## On foot he walks the way Jack walked, a few steps behind. When Jack is in the truck he walks to it and gets in.
+func _follow(delta: float) -> void:
+	var to: Vector2
+	if logic.mode == "truck":
+		to = logic.truck - wang_pos
+		if to.length() < 10.0 or not wang.visible:
+			wang.visible = false
+			wang_pos = logic.truck
+			trail.reset(wang_pos)
+			return
+	else:
+		if not wang.visible:
+			wang.visible = true
+			wang_pos = logic.truck
+			trail.reset(logic.jack)
+		trail.push(logic.jack)
+		to = trail.at(16.0) - wang_pos
+	wang_walking = to.length() > 1.0
+	if wang_walking:
+		wang_pos += to.limit_length(float(logic.cfg["jack"]["speed"]) * 1.15 * delta)
+		wang_dir = WorldLogic.heading(to)
+
+
 func _sync() -> void:
+	wang.position = wang_pos
+	wang.region_rect = Rect2((1 + int(clock * 8.0) % 4 if wang_walking else 0) * 128, wang_dir * 128, 128, 128)
+	wang.z_index = 1 if wang_pos.y >= logic.truck.y else 0
+	var step := Game.next_step()
+	marker.visible = not step.is_empty() and not logic.entrance(step["room"]).is_empty()
+	if marker.visible:
+		marker.position = logic.entrance(step["room"])["access_v"] + Vector2(0, -26 + sin(clock * 3.0) * 2.0)
+		marker.scale = Vector2(cos(clock * 4.0), 1.0)     # a coin turning on its edge
 	truck.position = logic.truck
 	# One drawn sprite per heading (vehicle/atlas.json): N NE E SE on the top row, S SW W NW below.
 	var cell: float = logic.cfg["truck"]["cell"]

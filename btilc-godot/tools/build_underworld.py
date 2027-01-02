@@ -24,11 +24,8 @@ SWIM_ROOMS = {'A2': 70, 'D3': 150}
 # Great Arcade's escalator) are simply not there yet.
 RED3 = ['Brawler', 'Striker', 'Staff']
 CHAPTERS = {
-    # The three surface chapters. WHERE EACH IS ENTERED ON THE MAP IS MINE and is the first thing to correct.
-    'airport': {
-        'name': 'The airport', 'needs': '', 'goal': 'Drive Wang to the airport',
-        'from_room': 'X03', 'from_mark': 2, 'rooms': ['F_AIR'], 'party': [],
-        'ends': {'room': 'X04', 'mark': 2}},
+    # The airport is a top-down scene now (data/encounters.json). These two are still the interim side-on
+    # versions and are to be rebuilt top-down: John: "side scrolling should only be for the underground maps".
     'alley': {
         'name': 'The alley', 'needs': 'airport', 'goal': 'Follow them into Chinatown: the alley by the tenement',
         'from_room': 'U06', 'from_mark': 2, 'rooms': ['AL'],
@@ -86,7 +83,6 @@ NEW_ROOMS = {
     'T1': {'title': 'White Tiger hall', 'art': 'side/New/16_Hall.png', 'open': 'side/New/16_Hall_Breached.png', 'open_on_clear': True},
     'T2': {'title': 'White Tiger cell', 'art': 'side/New/17_Cell.png', 'open': 'side/New/17_Cell_Breached.png', 'open_on_clear': True},
     # FILLER: no painting exists. The program shows a blank labelled room so the story can be walked through.
-    'F_AIR': {'title': 'Arrivals hall', 'art': ''},
     'F_OFF': {'title': 'Office', 'art': ''},
 }
 # The pack's later paintings of rooms the first strips already had ("Existing": film counterparts). They take
@@ -135,7 +131,7 @@ DOORS = {
 FOES = {
     # The Priority 2 pack took the yellow-turbaned hatchet men back as Chang Sing allies, so until red hatchet
     # men are drawn the Wing Kong in these rooms are the pack's red fighters.
-    'F_AIR': RED3, 'AL': ['Sword', 'Brawler', 'Striker', 'Staff', 'Wrap', 'Brawler'], 'T1': ['security', 'security'],
+    'AL': ['Sword', 'Brawler', 'Striker', 'Staff', 'Wrap', 'Brawler'], 'T1': ['security', 'security'],
     'T2': ['Brawler', 'Wrap'],
     'N04': ['Brawler', 'Striker'], 'B3': ['Staff', 'Wrap'], 'D1': ['Sword', 'Brawler', 'Striker'],
     'N06': ['detention', 'detention'], 'N02B': ['Brawler', 'Staff', 'Striker', 'Wrap', 'Sword', 'Brawler', 'Striker'],

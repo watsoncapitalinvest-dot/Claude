@@ -104,10 +104,22 @@ None of the packs carry hitboxes or numbers, so these are mine (`BOSSES`, `FOE_T
 - The magic duel (Egg's beam and knight against Lo Pan's) plays behind the fight in J1. Its positions are mine.
 - Difficulty: named enemies' health ×0.7 / 1 / 1.4 / 2, damage ×0.5 / 1 / 1 / 1.5, hero health ×1.4 / 1 / 0.8 / 0.6.
 
-## The story so far
-- The game opens at the market with the truck; the map says "Drive Wang to the airport". John: "start at market and drive together to airport for the first scene."
-- The goal line on the map then walks through the five chapters in order.
-- Wang is not shown on the map. Nobody is carried off on screen and the Storms do not appear on the surface: no staging, no dialogue.
+## The opening and the airport (rebuilt top-down)
+John: "side scrolling should only be for the underground maps."
+
+- **No hero choice.** Difficulty, then you are Jack. The swap button is off until the alley is done.
+- **Two lines of talk** open the game at the market. All talk is in `story/lines.txt`; the words are placeholders for John to replace.
+- **Wang follows** on the map and in rooms, walking the way you walked. He walks to the truck and gets in when you do.
+- **The mission marker** spins at the door of the next place. It is a plain gold disc: no logo has been supplied.
+- **The airport ambush** is in `data/encounters.json` and `scripts/brawl.gd`. Walk up the room toward the two women and six men come in from the edges. Two carry Miao Yin out and cannot be stopped; Gracie is shoved down; the other four have to be beaten. Knocked out, it starts again from the walk in. You cannot leave mid-fight.
+- **Mine:** where the six come in, the size of the trigger, every number (enemy health 3, speed, damage 1, Jack's jab 1 and big punch 4 with the same miss and luck as underground, 12 health).
+- **Stand-ins:** the gang are green Jacks labelled GANG (John: "for characters we don't have yet use an all green Jack"). A hit is a lunge and a flash. Gracie on the ground is her standing sprite, greyed.
+- Wang cannot be hurt here yet. Knock-down and revive for all stars is not built.
+- The test player wins the ambush in about four seconds, so it is too easy as it stands.
+
+## Still the interim versions
+- The alley and the White Tiger are still the side-on chapters, entered at the tenement basement and the White Tiger room. They are to be rebuilt top-down to the plan agreed in chat.
+- Nothing from that plan after the airport is built yet.
 
 ## Not built, and why
 - Any dialogue, the ending, the wheelchairs, guns, creatures.
